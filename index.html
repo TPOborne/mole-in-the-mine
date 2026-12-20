@@ -52,7 +52,7 @@ details li{margin:4px 0}
 .pl b{color:var(--gold);font-weight:500}
 .ic{width:18px;height:18px;fill:currentColor}
 .bad{color:var(--red)}
-.board{--cs:clamp(24px,calc((min(100vw,640px) - 60px)/13),44px);display:grid;grid-template-columns:repeat(13,var(--cs));grid-auto-rows:var(--cs);gap:1px;justify-content:center;background:radial-gradient(ellipse at center,#2f5d43,#173827);border:6px solid #4a2f1c;border-radius:14px;padding:3px;box-shadow:inset 0 0 22px #0009,0 5px 14px #0008;touch-action:manipulation}
+.board{--cs:clamp(30px,calc((min(100vw,640px) - 50px)/9),58px);display:grid;grid-template-columns:repeat(9,var(--cs));grid-auto-rows:var(--cs);gap:1px;justify-content:center;background:radial-gradient(ellipse at center,#2f5d43,#173827);border:6px solid #4a2f1c;border-radius:14px;padding:3px;box-shadow:inset 0 0 22px #0009,0 5px 14px #0008;touch-action:manipulation}
 .cell{border:1px dashed #ffffff12;display:block;padding:0;min-height:0;border-radius:4px;background:transparent}
 .cell svg{display:block;width:100%;height:100%;filter:drop-shadow(0 1px 1px #0007)}
 .cell.ok{background:rgba(242,182,49,.28);box-shadow:inset 0 0 0 2px var(--gold);animation:glow 1.2s ease-in-out infinite alternate}
@@ -87,7 +87,7 @@ details li{margin:4px 0}
 <div id="app"><div class="cover"><h1>Mole in the Mine</h1><p>Loading the mine…</p></div></div>
 <script>
 {
-const KEY='mole-mine-v1',COLS=13,ROWS=9,START=[2,4],GOALS=[[10,2],[10,4],[10,6]];
+const KEY='mole-mine-v2',COLS=9,ROWS=5,START=[0,2],GOALS=[[8,0],[8,2],[8,4]];
 const D=[[0,-1],[1,0],[0,1],[-1,0]];
 const TOOLN={pick:'pickaxe',lamp:'lantern',cart:'cart'};
 const SABS=[0,0,0,1,1,2,2,3,3,3,4],MINERS=[0,0,0,3,4,4,5,5,6,7,7];
@@ -97,6 +97,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 const edges=s=>['N','E','S','W'].map(x=>s.includes(x));
 const rot=e=>[e[2],e[3],e[0],e[1]];
+const rotN=(e,n)=>{let r=e.slice();for(let i=0;i<(n|0);i++)r=[r[3],r[0],r[1],r[2]];return r};
 const K=(c,r)=>c+','+r;
 const handSize=n=>n<=5?6:n<=7?5:4;
 const nm=p=>esc(S.names[p]);
@@ -169,7 +170,7 @@ function canPlace(e,c,r,R){
  return link;
 }
 function revealGoals(){
- let found=false,ch=true;
+ let found=null,ch=true;
  while(ch){
   ch=false;const R=reach();
   GOALS.forEach(([c,r])=>{
@@ -178,9 +179,9 @@ function revealGoals(){
     const nk=K(c+D[i][0],r+D[i][1]),y=S.board[nk];
     if(y&&R.has(nk)&&!y.dead&&y.e[(i+2)%4]){
      g.revealed=true;
-     if(g.goal==='gold'){found=true}
-     else{let e=edges(g.goal==='stoneA'?'NW':'SW');if(!e[i])e=rot(e);g.e=e}
-     S.log.unshift(g.goal==='gold'?'The tunnel broke through to GOLD!':'A goal card was revealed: just stone.');
+     if(g.goal==='gold'){found='gold'}
+     else{let e=edges(g.goal==='stoneA'?'NW':'SW'),t=0;while(!e[i]&&t++<4)e=rotN(e,1);g.e=e;if(!found)found='coal'}
+     S.log.unshift(g.goal==='gold'?'The tunnel broke through to GOLD!':'The tunnel hit coal!');
      ch=true;break;
     }
    }
@@ -195,7 +196,7 @@ function targets(){
  const c=selCard(),t=new Set();
  if(!c||S.acted)return t;
  if(c.t==='path'&&!anyBroken(S.cur)){
-  const R=reach(),e=S.rot?rot(c.e):c.e;
+  const R=reach(),e=rotN(c.e,S.rot);
   for(let r=0;r<ROWS;r++)for(let q=0;q<COLS;q++)if(canPlace(e,q,r,R))t.add(K(q,r));
  }else if(c.t==='rock'){
   for(const k in S.board)if(S.board[k].kind==='path')t.add(k);
@@ -210,7 +211,8 @@ function finishAction(win){
  h.splice(S.sel,1);
  if(S.deck.length)h.push(S.deck.shift());
  S.sel=null;S.rot=false;S.acted=true;
- if(win){endRound('miners');return}
+ if(win==='gold'){endRound('miners');return}
+ if(win==='coal'){endRound('sabs','coal');return}
  save();render();
 }
 function tapCell(k){
@@ -218,7 +220,7 @@ function tapCell(k){
  if(!targets().has(k))return;
  const [q,r]=k.split(',').map(Number);
  if(c.t==='path'){
-  S.board[k]={kind:'path',e:S.rot?rot(c.e):c.e.slice(),dead:c.dead};
+  S.board[k]={kind:'path',e:rotN(c.e,S.rot),dead:c.dead};
   S.log.unshift(nm(S.cur)+' dug a '+(c.dead?'tunnel (a dead end!)':'tunnel')+'.');
   finishAction(revealGoals());
  }else if(c.t==='rock'){
@@ -244,7 +246,7 @@ function endTurn(){
  for(let s=1;s<=n;s++){const p=(S.cur+s)%n;if(S.hands[p].length){S.cur=p;S.phase='pass';save();render();return}}
  endRound('sabs');
 }
-function endRound(w){
+function endRound(w,why){
  const n=S.names.length,res=S.names.map(()=>0);
  if(w==='miners'){
   if(S.gold.length<n)S.gold=S.gold.concat(goldPool());
@@ -257,7 +259,7 @@ function endRound(w){
  }
  res.forEach((v,i)=>S.scores[i]+=v);
  GOALS.forEach(([c,r])=>{const g=S.board[K(c,r)];if(!g.revealed){g.revealed=true;if(g.goal!=='gold')g.e=edges('NW')}});
- S.result={w,res,finder:S.cur};S.phase='roundEnd';S.sel=null;
+ S.result={w,why:why||'',res,finder:S.cur};S.phase='roundEnd';S.sel=null;
  save();render();
 }
 
@@ -288,7 +290,7 @@ function tile(x,note){
 function cardHTML(c,i){
  const on=S.sel===i?' sel':'';
  if(c.t==='path'){
-  const e=(S.sel===i&&S.rot)?rot(c.e):c.e;
+  const e=S.sel===i?rotN(c.e,S.rot):c.e;
   return `<button class="card c-path${on}" data-card="${i}" aria-label="${c.dead?'Dead-end':'Tunnel'} card"><span class="art">${tile({kind:'path',e,dead:c.dead})}</span><span class="lab">${c.dead?'Dead end':'Tunnel'}</span></button>`;
  }
  const lab={break:'Break',fix:'Fix',map:'Map',rock:'Rockfall'}[c.t];
@@ -318,10 +320,10 @@ function render(){
   <details><summary>How to play</summary><ul>
   <li>Everyone secretly gets a role: Miner or Mole. With 3–4 players there may be one mole… or none.</li>
   <li>On your turn, play one card or discard one, then draw.</li>
-  <li><b>Tunnels</b> must link to the start and match every neighbour's edges. Rotate flips them.</li>
+  <li><b>Tunnels</b> must link to the start and match every neighbour's edges. Rotate turns them a quarter turn.</li>
   <li><b>Break</b> someone's pickaxe, lantern or cart: while any tool is broken they can't dig. <b>Fix</b> repairs one.</li>
   <li><b>Map</b> lets you secretly peek at a goal card. <b>Rockfall</b> removes a tunnel.</li>
-  <li>Reach the gold: miners share nuggets. Cards run out first: the mole(s) win the gold.</li>
+  <li>Reach the gold: miners share nuggets. Hit coal, or run out of cards: the mole(s) win the gold.</li>
   <li>Three rounds, new roles each time. Most gold wins.</li></ul></details></div>`;
   return;
  }
@@ -340,7 +342,7 @@ function render(){
   const tg=targets(),c=selCard();let msg='Pick a card from your hand.',warn=false;
   if(S.acted)msg='Done. Tap <b>End turn</b> and pass the phone on.';
   else if(c){
-   if(c.t==='path'){if(anyBroken(S.cur)){msg='A tool of yours is broken, so you can’t dig. Discard this or play another card.';warn=true}else msg=tg.size?'Tap a glowing square to dig here. Rotate flips the card.':'No legal spot. Try Rotate, or discard it.';}
+   if(c.t==='path'){if(anyBroken(S.cur)){msg='A tool of yours is broken, so you can’t dig. Discard this or play another card.';warn=true}else msg=tg.size?'Tap a glowing square to dig here. Rotate turns the card.':'No legal spot. Try Rotate, or discard it.';}
    else if(c.t==='rock')msg=tg.size?'Tap a tunnel to collapse it.':'No tunnels to collapse yet.';
    else if(c.t==='map')msg='Tap a ? goal card to secretly look at it.';
    else msg=c.t==='break'?'Choose whose tool to break.':'Choose whose tool to fix.';
@@ -377,7 +379,7 @@ function render(){
  if(P==='roundEnd'){
   const R=S.result,last=S.round>=3;
   app.innerHTML=`<div class="cover" style="min-height:0;padding-top:8px"><h1>${R.w==='miners'?'Gold found!':'The mole wins'}</h1>
-  <p>${R.w==='miners'?nm(R.finder)+' broke through to the gold.':'The cards ran out before anyone reached the gold.'}</p>
+  <p>${R.w==='miners'?nm(R.finder)+' broke through to the gold.':R.why==='coal'?nm(R.finder)+' hit coal, so the miners missed the gold.':'The cards ran out before anyone reached the gold.'}</p>
   ${boardHTML(new Set(),null)}
   <div class="res">${S.names.map((n,p)=>`<div><span>${esc(n)} · ${S.roles[p]==='sab'?'<b class="bad">Mole</b>':'Miner'}</span><span>+${R.res[p]} → <b style="color:var(--gold)">${S.scores[p]}g</b></span></div>`).join('')}</div>
   <button class="go big" data-act="next">${last?'Final results':'Start round '+(S.round+1)}</button></div>`;
@@ -407,7 +409,7 @@ app.addEventListener('click',e=>{
   case 'showrole':S.shown=true;render();break;
   case 'hiderole':S.shown=false;S.ri++;if(S.ri>=S.names.length)S.phase='pass';save();render();break;
   case 'begin':S.phase='turn';S.sel=null;S.acted=false;S.peek=null;save();render();break;
-  case 'rot':S.rot=!S.rot;render();break;
+  case 'rot':S.rot=((S.rot|0)+1)%4;render();break;
   case 'discard':if(selCard()){S.log.unshift(nm(S.cur)+' discarded a card.');finishAction(false)}break;
   case 'end':endTurn();break;
   case 'next':if(S.round>=3){S.phase='gameEnd';save();render()}else startRound((S.result.finder+1)%S.names.length);break;
