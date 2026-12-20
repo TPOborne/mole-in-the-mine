@@ -103,9 +103,12 @@ body.short #app{gap:8px}
 .ib:active,.ib.down{background:#ffffff14}
 .ib svg{width:24px;height:24px}
 .ttl{text-align:center;line-height:1.2}
-.ttl b{display:block;font-size:20px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ttl span{display:block;font-size:14px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ttl span.warn{color:#ff8a78}
+.ttl b{display:flex;justify-content:center;align-items:center;gap:8px;font-size:20px;font-weight:700;white-space:nowrap}
+.ttl .tn{overflow:hidden;text-overflow:ellipsis}
+.deck{flex:none;display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;background:#ffffff14;font-size:12px;font-weight:600;color:var(--mute)}
+.deck i{display:inline-block;width:12px;height:9px;border-radius:2px;background:#5a3a22;box-shadow:0 0 0 1.5px #e6d5b0}
+.ttl>span{display:block;font-size:14px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ttl>span.warn{color:#ff8a78}
 .players{display:grid;gap:8px;flex:none}
 .pt{position:relative;height:56px;display:grid;grid-template-columns:32px minmax(0,1fr);grid-template-rows:auto auto;column-gap:8px;row-gap:4px;align-content:center;padding:0 12px;background:var(--s1);box-shadow:var(--hi);border-radius:12px;text-align:left;overflow:hidden;transition:opacity .2s,background .2s}
 .pt .av{grid-row:1/3;width:32px;height:32px}
@@ -547,7 +550,7 @@ function render(){
   const hs=handSize(S.names.length),hand=S.hands[S.cur],canDig=c&&c.t==='path'&&!anyBroken(S.cur);
   const slots=hand.map((cd,i)=>`<button class="card${S.sel===i?' sel':''}${S.sel===i&&S.rot?' turned':''}${fx.drawn===cd.id?' new':''}" data-card="${i}" aria-label="${cd.t==='path'?(cd.dead?'Dead end':'Tunnel'):LAB[cd.t]} card">${cd.t==='path'?tile({kind:'path',e:cd.e,dead:cd.dead,p:S.cur}):actionSVG(cd)}</button>`);
   for(let i=hand.length;i<hs;i++)slots.push('<div class="slot"></div>');
-  h=`<div class="topbar"><button class="ib" data-act="menu" aria-label="Menu">${UI.menu}</button><div class="ttl"><b>${nm(S.cur)}’s turn</b><span class="${short&&warn?'warn':''}">${short?msg:`Round ${S.round} of 3 · ${S.deck.length} cards left`}</span></div><button class="ib" id="rolebtn" aria-label="Hold to see your role">${UI.eye}</button></div>
+  h=`<div class="topbar"><button class="ib" data-act="menu" aria-label="Menu">${UI.menu}</button><div class="ttl"><b><span class="tn">${nm(S.cur)}’s turn</span><span class="deck" aria-label="${S.deck.length} cards left"><i></i>${S.deck.length}</span></b><span class="${short&&warn?'warn':''}">${short?msg:`Round ${S.round} of 3 · ${S.deck.length?S.deck.length+' cards left to draw':'no cards left to draw'}`}</span></div><button class="ib" id="rolebtn" aria-label="Hold to see your role">${UI.eye}</button></div>
   ${playersHTML(pt)}
   <div class="felt">${boardHTML(tg,S.known[S.cur],canDig?c:null,true)}</div>
   <div class="status${warn?' warn':''}">${warn?UI.warn:(c||S.acted?UI.info:UI.eye)}<span>${msg}</span></div>
