@@ -45,7 +45,7 @@ button:focus-visible,input:focus-visible{outline:2.5px solid var(--gold);outline
 .panel h3{font-size:13px;font-weight:600;color:var(--mute);margin-bottom:8px}
 .feedlist{display:grid;gap:6px;font-size:15px}
 .feedlist div{display:flex;gap:8px}.feedlist div::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--gold);margin-top:8px;flex:none}
-.logo{display:flex;gap:4px;justify-content:center;margin-bottom:6px}.logo svg{width:44px;height:62px;filter:drop-shadow(0 6px 10px #0008)}
+.logo{display:flex;gap:4px;justify-content:center;margin-bottom:6px}.logo svg{width:62px;height:44px;filter:drop-shadow(0 6px 10px #0008)}
 .prow{display:flex;gap:10px;align-items:center;background:var(--s1);border-radius:var(--r);box-shadow:inset 0 0 0 1px var(--line);padding:0 6px 0 12px;height:52px}
 .prow input{flex:1;height:100%;background:none;border:0;color:var(--ink);font:500 16px Outfit,sans-serif;outline:none}
 .prow button{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;color:var(--mute)}
@@ -79,7 +79,7 @@ button:focus-visible,input:focus-visible{outline:2.5px solid var(--gold);outline
 .piles{display:flex;gap:28px;align-items:flex-end}.pile{display:grid;justify-items:center;gap:6px;font-size:12px;color:#cfe3d6}.pile b{font-weight:600;color:#fff}.pile svg{width:46px;height:64px;filter:drop-shadow(0 4px 6px #0007)}.pile .emp{width:46px;height:64px;border-radius:5px;box-shadow:inset 0 0 0 1.5px #ffffff26}
 @media (max-height:830px){.piles{gap:8px}.pile svg,.pile .emp{display:none}.pile{background:#00000040;border-radius:999px;padding:5px 12px}}
 .feed{max-width:calc(100% - 24px);flex:none;background:#00000055;border-radius:999px;padding:6px 14px;font-size:13px;color:#e8ddd0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.board{--ch:min(calc((100cqh - 36px)/9),calc((100cqw - 32px)/5*1.4));--cw:calc(var(--ch)/1.4);display:grid;grid-template-columns:repeat(5,var(--cw));grid-template-rows:repeat(9,var(--ch));gap:2px;touch-action:manipulation}
+.board{--cw:min(calc((100cqw - 32px)/5),calc((100cqh - 36px)/9*1.4));--ch:calc(var(--cw)/1.4);display:grid;grid-template-columns:repeat(5,var(--cw));grid-template-rows:repeat(9,var(--ch));gap:2px;touch-action:manipulation}
 .cell{position:relative;border-radius:5px;display:block}
 .cell:empty::before{content:"";position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#ffffff1c}
 .cell svg{display:block;width:100%;height:100%;filter:drop-shadow(0 2px 2px #0006)}
@@ -90,7 +90,7 @@ button:focus-visible,input:focus-visible{outline:2.5px solid var(--gold);outline
 .status svg{width:20px;height:20px;flex:none;color:var(--gold)}
 .status.warn{color:#ffb7aa}.status.warn svg{color:var(--red)}
 .hand{flex:none;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;padding-top:4px}
-.card,.slot{aspect-ratio:40/56;border-radius:6px}
+.card,.slot{aspect-ratio:56/40;border-radius:6px}
 .card{display:block;transition:transform .3s cubic-bezier(.3,1.4,.5,1),box-shadow .15s;box-shadow:0 4px 10px #0007}
 .card.flip{transform:rotate(180deg)}.card.sel.flip{transform:translateY(-6px) rotate(180deg)}
 .card svg{display:block;width:100%;height:100%}
@@ -104,7 +104,7 @@ button:focus-visible,input:focus-visible{outline:2.5px solid var(--gold);outline
 .sheet h2{font-size:20px;font-weight:700}
 .sheet p,.sheet li{color:#d8ccbe;font-size:15px}
 .sheet ul{padding-left:18px;display:grid;gap:6px}
-.peek{display:flex;gap:16px;align-items:center}.peek svg{width:64px;height:90px;flex:none;filter:drop-shadow(0 6px 10px #0008)}
+.peek{display:flex;gap:16px;align-items:center}.peek svg{width:90px;height:64px;flex:none;filter:drop-shadow(0 6px 10px #0008)}
 .toast{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:6;padding:18px 26px;border-radius:18px;font-size:20px;font-weight:700;box-shadow:0 14px 40px #000c;pointer-events:none}
 @keyframes fade{from{opacity:0}}@keyframes up{from{transform:translateY(40px)}}
 .res{display:grid;gap:8px;width:100%}
@@ -163,6 +163,7 @@ function buildDeck(){
  [['pick','lamp'],['pick','cart'],['lamp','cart']].forEach(tl=>d.push({id:id++,t:'fix',tools:tl}));
  for(let i=0;i<6;i++)d.push({id:id++,t:'map'});
  for(let i=0;i<3;i++)d.push({id:id++,t:'rock'});
+ d.forEach(c=>{if(c.t==='path')c.e=rotN(c.e,3)});
  return shuffle(d);
 }
 const goldPool=()=>shuffle([...Array(16).fill(1),...Array(8).fill(2),...Array(4).fill(3)]);
@@ -320,27 +321,33 @@ function endRound(w,why){
 
 /* ---------- drawing ---------- */
 function tile(x,note){
+ /* Cards lie on their side on this board: each card is drawn upright (40x56) and turned a quarter turn
+    clockwise into a 56x40 landscape card. p = edges in upright terms. */
+ const p=rotN(x.e||[true,true,true,true],3);
+ const wrap=(fr,inner,over)=>`<svg viewBox="0 0 56 40"><rect width="56" height="40" rx="4" fill="${fr}"/><g transform="translate(56 0) rotate(90)">${inner}</g>${over}</svg>`;
  if(x.kind==='goal'&&!x.revealed){
-  const dot=note?`<circle cx="31" cy="9" r="5" fill="${note==='gold'?'#f5b83d':'#9a938b'}" stroke="#efe2c4" stroke-width="1.5"/>`:'';
-  return `<svg viewBox="0 0 40 56"><rect width="40" height="56" rx="4" fill="#efe2c4"/><rect x="2.5" y="2.5" width="35" height="51" rx="2.5" fill="#1f3d52"/><rect x="2.5" y="2.5" width="35" height="51" rx="2.5" fill="url(#bk)"/><circle cx="20" cy="28" r="9" fill="#c9952a" stroke="#efe2c4" stroke-width="1.2"/><text x="20" y="32.6" text-anchor="middle" font-size="13" font-weight="800" font-family="Outfit,sans-serif" fill="#3a2617">?</text>${dot}</svg>`;
+  const dot=note?`<circle cx="48" cy="8.5" r="4.5" fill="${note==='gold'?'#f5b83d':'#9a938b'}" stroke="#efe2c4" stroke-width="1.4"/>`:'';
+  return wrap('#efe2c4','<rect x="2.5" y="2.5" width="35" height="51" rx="2.5" fill="#1f3d52"/><rect x="2.5" y="2.5" width="35" height="51" rx="2.5" fill="url(#bk)"/>',
+   `<circle cx="28" cy="20" r="9" fill="#c9952a" stroke="#efe2c4" stroke-width="1.2"/><text x="28" y="24.6" text-anchor="middle" font-size="13" font-weight="800" font-family="Outfit,sans-serif" fill="#3a2617">?</text>${dot}`);
  }
  const gold=x.kind==='goal'&&x.goal==='gold',coal=x.kind==='goal'&&!gold;
  const fr=x.kind==='start'?'#e9c46a':gold?'#f5b83d':'#efe2c4';
- let s=`<svg viewBox="0 0 40 56"><rect width="40" height="56" rx="4" fill="${fr}"/><rect x="2.5" y="2.5" width="35" height="51" rx="2.5" fill="url(#${coal?'rg':'rk'})"/><rect x="2.5" y="2.5" width="35" height="51" rx="2.5" fill="url(#sp)"/>`;
+ let g=`<rect x="2.5" y="2.5" width="35" height="51" rx="2.5" fill="url(#${coal?'rg':'rk'})"/><rect x="2.5" y="2.5" width="35" height="51" rx="2.5" fill="url(#sp)"/>`;
  const T='#24160d';
  const full=[[14,0,12,28],[20,22,20,12],[14,28,12,28],[0,22,20,12]],stub=[[14,0,12,14],[29,22,11,12],[14,42,12,14],[0,22,11,12]];
  const rail=['M17.5 0V28M22.5 0V28','M20 25.5H40M20 30.5H40','M17.5 28V56M22.5 28V56','M0 25.5H20M0 30.5H20'];
  let rails='';
- x.e.forEach((o,i)=>{if(!o)return;const [px,py,w,h]=(x.dead?stub:full)[i];s+=`<rect x="${px}" y="${py}" width="${w}" height="${h}" fill="${T}"/>`;if(!x.dead)rails+=rail[i]});
+ p.forEach((o,i)=>{if(!o)return;const [px,py,w,h]=(x.dead?stub:full)[i];g+=`<rect x="${px}" y="${py}" width="${w}" height="${h}" fill="${T}"/>`;if(!x.dead)rails+=rail[i]});
  if(x.dead){
   const rub=[[20,14],[29,28],[20,42],[11,28]];
-  x.e.forEach((o,i)=>{if(o){const [cx,cy]=rub[i];s+=`<circle cx="${cx-2.6}" cy="${cy+.6}" r="2.5" fill="#8a7f74"/><circle cx="${cx+2.3}" cy="${cy+.9}" r="2.1" fill="#6f655b"/><circle cx="${cx}" cy="${cy-1.6}" r="1.8" fill="#a59b8f"/>`}});
- }else if(x.e.some(Boolean))s+=`<rect x="14" y="22" width="12" height="12" fill="${T}"/>`;
- if(rails)s+=`<path d="${rails}" stroke="#b8925a" stroke-width="1" fill="none"/>`;
- if(x.kind==='start')s+='<path d="M16.5 20v16M23.5 20v16M16.5 23h7M16.5 28h7M16.5 33h7" stroke="#e9c46a" stroke-width="1.6"/>';
- if(gold)s+='<path d="M12 35l2.5-6h4.5l2.5 6zM19 35l2.5-7h4.5l2.5 7z" fill="#f5b83d" stroke="#7a5410" stroke-width=".8"/><path d="M15.5 30l2-5.5h5l2 5.5z" fill="#ffe58a" stroke="#7a5410" stroke-width=".8"/>';
- if(coal)s+='<path d="M13 32l3-6 5-2 6 3 1 5-5 3h-7z" fill="#2a2725" stroke="#111" stroke-width=".8"/><path d="M17 27l3 2" stroke="#6b6560" stroke-width=".8"/>';
- return s+'</svg>';
+  p.forEach((o,i)=>{if(o){const [cx,cy]=rub[i];g+=`<circle cx="${cx-2.6}" cy="${cy+.6}" r="2.5" fill="#8a7f74"/><circle cx="${cx+2.3}" cy="${cy+.9}" r="2.1" fill="#6f655b"/><circle cx="${cx}" cy="${cy-1.6}" r="1.8" fill="#a59b8f"/>`}});
+ }else if(p.some(Boolean))g+=`<rect x="14" y="22" width="12" height="12" fill="${T}"/>`;
+ if(rails)g+=`<path d="${rails}" stroke="#b8925a" stroke-width="1" fill="none"/>`;
+ let o='';
+ if(x.kind==='start')o='<path d="M24.5 12v16M31.5 12v16M24.5 15h7M24.5 20h7M24.5 25h7" stroke="#e9c46a" stroke-width="1.6"/>';
+ if(gold)o='<path d="M20 27l2.5-6h4.5l2.5 6zM27 27l2.5-7h4.5l2.5 7z" fill="#f5b83d" stroke="#7a5410" stroke-width=".8"/><path d="M23.5 22l2-5.5h5l2 5.5z" fill="#ffe58a" stroke="#7a5410" stroke-width=".8"/>';
+ if(coal)o='<path d="M21 24l3-6 5-2 6 3 1 5-5 3h-7z" fill="#2a2725" stroke="#111" stroke-width=".8"/><path d="M25 19l3 2" stroke="#6b6560" stroke-width=".8"/>';
+ return wrap(fr,g,o);
 }
 function back(n,dim){
  const k=Math.min(3,Math.ceil(n/12));let s='<svg viewBox="-4 -4 48 64">';
@@ -351,12 +358,12 @@ const AC={break:'#a8372a',fix:'#2f7d48',map:'#2f6f93',rock:'#6a645e'};
 const LAB={break:'Break',fix:'Fix',map:'Map',rock:'Rockfall'};
 function actionSVG(c){
  const ic=(k,x,y,w)=>ICON[k].replace('<svg class="ic"',`<svg x="${x}" y="${y}" width="${w}" height="${w}"`);
- let s=`<svg viewBox="0 0 40 56" style="color:#f8ecd8"><rect width="40" height="56" rx="4" fill="#efe2c4"/><rect x="2.5" y="2.5" width="35" height="51" rx="2.5" fill="${AC[c.t]}"/><rect x="2.5" y="40" width="35" height="13.5" fill="#00000030"/>`;
+ let s=`<svg viewBox="0 0 56 40" style="color:#f8ecd8"><rect width="56" height="40" rx="4" fill="#efe2c4"/><rect x="2.5" y="2.5" width="51" height="35" rx="2.5" fill="${AC[c.t]}"/><rect x="2.5" y="28" width="51" height="9.5" fill="#00000030"/>`;
  if(c.tools){
-  s+=c.tools.length===1?ic(c.tools[0],8,11,24):ic(c.tools[0],3.5,14,17)+ic(c.tools[1],19.5,14,17);
-  s+=c.t==='break'?'<circle cx="32" cy="9" r="4.5" fill="#ef5a44" stroke="#efe2c4"/><path d="M30.2 7.2l3.6 3.6M33.8 7.2l-3.6 3.6" stroke="#fff" stroke-width="1.3"/>':'<circle cx="32" cy="9" r="4.5" fill="#43b672" stroke="#efe2c4"/><path d="M32 6.6v4.8M29.6 9h4.8" stroke="#fff" stroke-width="1.3"/>';
- }else s+=ic(c.t,8,11,24);
- return s+`<text x="20" y="49.5" text-anchor="middle" font-size="7" font-weight="700" font-family="Outfit,sans-serif" fill="#f8ecd8">${LAB[c.t]}</text></svg>`;
+  s+=c.tools.length===1?ic(c.tools[0],18,4.5,20):ic(c.tools[0],9.5,5.5,18)+ic(c.tools[1],28.5,5.5,18);
+  s+=c.t==='break'?'<circle cx="48" cy="9" r="4.5" fill="#ef5a44" stroke="#efe2c4"/><path d="M46.2 7.2l3.6 3.6M49.8 7.2l-3.6 3.6" stroke="#fff" stroke-width="1.3"/>':'<circle cx="48" cy="9" r="4.5" fill="#43b672" stroke="#efe2c4"/><path d="M48 6.6v4.8M45.6 9h4.8" stroke="#fff" stroke-width="1.3"/>';
+ }else s+=ic(c.t,18,4.5,20);
+ return s+`<text x="28" y="35.3" text-anchor="middle" font-size="6.5" font-weight="700" font-family="Outfit,sans-serif" fill="#f8ecd8">${LAB[c.t]}</text></svg>`;
 }
 function boardHTML(tg,note){
  let h='<div class="board">';
