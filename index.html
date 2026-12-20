@@ -14,7 +14,7 @@
 <style>
 :root{color-scheme:dark;--bg:#1a130f;--panel:#2a1f18;--line:#4a3a2e;--ink:#f3e6d0;--dim:#bfa98c;--gold:#f2b631;--red:#e0533d;--green:#5cbf73;--blue:#5aa6c8}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:radial-gradient(ellipse at 50% -10%,#3a2a1c 0,var(--bg) 60%) fixed,var(--bg);color:var(--ink);font:16px/1.45 Rubik,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+body{margin:0;min-height:100vh;background:linear-gradient(#0000,#0007),repeating-linear-gradient(97deg,#2c1d13 0 3px,#281a10 3px 9px,#302115 9px 14px),#2a1b11;color:var(--ink);font:16px/1.45 Rubik,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
 h1,h2{font-family:Rye,Georgia,serif;font-weight:400;line-height:1.05;margin:0}
 button{font:inherit;color:inherit;cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:10px 16px;background:var(--line)}
 button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
@@ -37,36 +37,38 @@ input{font:inherit;font-size:16px;color:var(--ink);background:var(--panel);borde
 details{background:var(--panel);border-radius:12px;padding:10px 14px;text-align:left;width:100%;max-width:380px;color:var(--dim);font-size:15px}
 summary{cursor:pointer;color:var(--ink);font-weight:500;min-height:28px}
 details li{margin:4px 0}
-.rolecard{width:200px;aspect-ratio:3/4;border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;font-family:Rye,serif;font-size:28px}
+.rolecard{width:220px;border:7px solid #efe2c4;box-shadow:0 8px 24px #000a;aspect-ratio:3/4;border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;font-family:Rye,serif;font-size:28px}
 .rolecard small{font:15px/1.35 Rubik,sans-serif}
 .miner{background:linear-gradient(160deg,#f6c84b,#b97a12);color:#2a1705}
-.sab{background:linear-gradient(160deg,#7d2a20,#2b0f0c);color:#ffd9cf;border:2px solid var(--red)}
+.sab{background:linear-gradient(160deg,#7d2a20,#2b0f0c);color:#ffd9cf}
 </style>
 <style>
 .top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
 .top h2{font-size:22px;color:var(--gold)}
 .top span{color:var(--dim);font-size:14px}
 .players{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
-.pl{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:4px 9px;font-size:14px;display:flex;gap:6px;align-items:center}
+.pl{background:linear-gradient(#3a2a1e,#2a1f18);box-shadow:0 2px 0 #0006;border:1px solid var(--line);border-radius:10px;padding:4px 9px;font-size:14px;display:flex;gap:6px;align-items:center}
 .pl.on{border-color:var(--gold)}
 .pl b{color:var(--gold);font-weight:500}
-.ic{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.ic{width:18px;height:18px;fill:currentColor}
 .bad{color:var(--red)}
-.board{--cs:clamp(25px,calc((min(100vw,640px) - 26px)/13),44px);display:grid;grid-template-columns:repeat(13,var(--cs));grid-auto-rows:var(--cs);justify-content:center;background:#120d0a;border:1px solid var(--line);border-radius:12px;padding:1px;touch-action:manipulation}
-.cell{border:1px solid #1f1712;display:block;padding:0;min-height:0;border-radius:3px;background:transparent}
-.cell svg{display:block;width:100%;height:100%}
+.board{--cs:clamp(24px,calc((min(100vw,640px) - 60px)/13),44px);display:grid;grid-template-columns:repeat(13,var(--cs));grid-auto-rows:var(--cs);gap:1px;justify-content:center;background:radial-gradient(ellipse at center,#2f5d43,#173827);border:6px solid #4a2f1c;border-radius:14px;padding:3px;box-shadow:inset 0 0 22px #0009,0 5px 14px #0008;touch-action:manipulation}
+.cell{border:1px dashed #ffffff12;display:block;padding:0;min-height:0;border-radius:4px;background:transparent}
+.cell svg{display:block;width:100%;height:100%;filter:drop-shadow(0 1px 1px #0007)}
 .cell.ok{background:rgba(242,182,49,.28);box-shadow:inset 0 0 0 2px var(--gold);animation:glow 1.2s ease-in-out infinite alternate}
 .cell.okx{box-shadow:inset 0 0 0 3px var(--gold);border-radius:5px}
 @keyframes glow{to{background:rgba(242,182,49,.12)}}
 .msg{min-height:44px;margin:10px 0 8px;color:var(--ink);font-size:15px}
 .msg.warn{color:#ffb4a6}
 .hand{display:flex;gap:6px;overflow-x:auto;padding:4px 2px 8px}
-.card{flex:none;width:52px;height:76px;padding:0;border-radius:9px;background:#3b2c21;border:2px solid transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:11px;font-weight:700;line-height:1}
-.card svg.t{width:42px;height:42px}
-.card.sel{border-color:var(--gold);transform:translateY(-6px)}
-.c-break{background:#6e2219;color:#ffd6cc}.c-fix{background:#1f5a32;color:#d6ffe0}.c-map{background:#214a60;color:#d5f1ff}.c-rock{background:#4d4842;color:#eee}
-.tl{display:flex;gap:1px}.tl .ic{width:16px;height:16px}
-.slash{position:relative}.slash::after{content:"";position:absolute;left:-1px;right:-1px;top:50%;height:2px;background:currentColor;transform:rotate(-40deg)}
+.card{flex:none;width:54px;height:82px;padding:3px;border-radius:7px;background:#efe2c4;box-shadow:0 2px 0 #0006,0 3px 8px #0005;display:flex;flex-direction:column;gap:2px;transition:transform .15s}
+.card .art{flex:1;border-radius:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;background:#5a4030;color:#f6e7cf}
+.card.c-path .art{background:none}.card .art>svg{width:100%;height:auto;display:block}
+.card .lab{font:10px/1.2 Rye,serif;color:#3a2617;text-align:center}
+.card.sel{transform:translateY(-8px);box-shadow:0 0 0 3px var(--gold),0 8px 14px #0007}
+.c-break .art{background:linear-gradient(#a3382a,#6e2219)}.c-fix .art{background:linear-gradient(#3e8a4f,#245a33)}.c-map .art{background:linear-gradient(#e6cf9c,#c9ab6e)}.c-rock .art{background:linear-gradient(#77706a,#4a4540)}
+.card .ic{width:32px;height:32px}.tl{display:flex;flex-direction:column;align-items:center}.tl.n2 .ic{width:21px;height:21px}
+.badge{position:absolute;right:2px;bottom:2px;width:15px;height:15px;border-radius:50%;font:700 10px/15px Rubik,sans-serif;text-align:center;color:#fff}.badge.x{background:#d23b2a}.badge.ok{background:#2f9e4f}
 .ctrl{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
 .ctrl button{flex:1 1 auto}
 .peekbox{background:var(--panel);border:1px solid var(--gold);border-radius:12px;padding:10px 14px;margin:6px 0;font-weight:500}
@@ -76,6 +78,12 @@ details li{margin:4px 0}
 .res div{display:flex;justify-content:space-between;background:var(--panel);border-radius:10px;padding:8px 12px}
 .quit{background:transparent;color:var(--dim);font-size:14px;min-height:36px;padding:4px 8px}
 </style>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<linearGradient id="rk" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8a6646"/><stop offset="1" stop-color="#573d28"/></linearGradient>
+<linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#77716a"/><stop offset="1" stop-color="#4b4641"/></linearGradient>
+<pattern id="sp" width="9" height="9" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".8" fill="#00000030"/><circle cx="6.5" cy="5" r=".6" fill="#ffffff22"/><circle cx="3.5" cy="7.5" r=".5" fill="#00000025"/></pattern>
+<pattern id="bk" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0h6v6" fill="none" stroke="#c9952a66" stroke-width=".8"/></pattern>
+</defs></svg>
 <div id="app"><div class="cover"><h1>Mole in the Mine</h1><p>Loading the mine…</p></div></div>
 <script>
 {
@@ -93,12 +101,14 @@ const K=(c,r)=>c+','+r;
 const handSize=n=>n<=5?6:n<=7?5:4;
 const nm=p=>esc(S.names[p]);
 const ICON={
- pick:'<svg class="ic" viewBox="0 0 24 24"><path d="M3 9c5-6 13-6 18 0"/><path d="M12 5v16"/></svg>',
- lamp:'<svg class="ic" viewBox="0 0 24 24"><path d="M9 3h6M10 3v3h4V3M7 8h10l-1.5 12h-7z"/><path d="M12 11v5"/></svg>',
- cart:'<svg class="ic" viewBox="0 0 24 24"><path d="M2 7h20l-3 9H5z"/><circle cx="8" cy="19.5" r="1.8"/><circle cx="16" cy="19.5" r="1.8"/></svg>',
- map:'<svg class="ic" viewBox="0 0 24 24" style="width:24px;height:24px"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
- rock:'<svg class="ic" viewBox="0 0 24 24" style="width:24px;height:24px"><path d="M3 20l4-8 4 3 3-7 7 12z"/></svg>'
+ pick:'<svg class="ic" viewBox="0 0 24 24"><g transform="rotate(-35 12 12)"><path d="M2.5 9C6 4.5 18 4.5 21.5 9l-1.6 1.2C16.5 7 7.5 7 4.1 10.2z"/><rect x="10.8" y="6.5" width="2.4" height="15.5" rx="1.1"/></g></svg>',
+ lamp:'<svg class="ic" viewBox="0 0 24 24"><path d="M9 4.5a3 3 0 0 1 6 0" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="7.5" y="4.5" width="9" height="2.6" rx="1"/><path d="M8.3 8h7.4l.9 10H7.4z" opacity=".45"/><path d="M12 10.5c1.6 1.8 1.6 3.6 0 5-1.6-1.4-1.6-3.2 0-5z" fill="#ffd35a"/><rect x="7" y="18" width="10" height="2.6" rx="1"/></svg>',
+ cart:'<svg class="ic" viewBox="0 0 24 24"><path d="M2 6.5h20l-2.6 10H4.6z"/><circle cx="8" cy="19" r="2.3"/><circle cx="16" cy="19" r="2.3"/></svg>',
+ map:'<svg class="ic" viewBox="0 0 24 24"><path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2z" fill="#efe2c4" stroke="#6b4a2b" stroke-width="1.2"/><path d="M6 16c3-1 4-5 8-5" fill="none" stroke="#8c2b20" stroke-width="1.4" stroke-dasharray="1.6 1.4"/><path d="M15 7.5l3 3M18 7.5l-3 3" stroke="#8c2b20" stroke-width="1.6"/></svg>',
+ rock:'<svg class="ic" viewBox="0 0 24 24"><path d="M2 21l3-6 3 2 3-5 4 3 2-3 5 9z"/><circle cx="9" cy="6" r="2.2"/><circle cx="15" cy="4.5" r="1.6"/><circle cx="12.5" cy="9" r="1.3"/></svg>'
 };
+const MINER='<svg viewBox="0 0 100 100" width="120"><circle cx="50" cy="58" r="22" fill="#f1c9a0"/><path d="M34 66q16 22 32 0q-2 22-16 22t-16-22z" fill="#8a5a33"/><path d="M26 50a24 24 0 0 1 48 0z" fill="#c9952a"/><rect x="22" y="48" width="56" height="6" rx="3" fill="#a87818"/><path d="M50 36L36 4h28z" fill="#fff4c2" opacity=".35"/><circle cx="50" cy="38" r="6" fill="#fff4c2" stroke="#7a5410" stroke-width="2"/><circle cx="42" cy="61" r="2.5" fill="#3a2617"/><circle cx="58" cy="61" r="2.5" fill="#3a2617"/></svg>';
+const MOLE='<svg viewBox="0 0 100 100" width="120"><ellipse cx="50" cy="64" rx="30" ry="24" fill="#3b3330"/><ellipse cx="50" cy="44" rx="19" ry="17" fill="#4a403b"/><path d="M31 42h38" stroke="#111" stroke-width="7" stroke-linecap="round"/><circle cx="43" cy="42" r="2.2" fill="#fff"/><circle cx="57" cy="42" r="2.2" fill="#fff"/><ellipse cx="50" cy="55" rx="6" ry="4.5" fill="#e88a9a"/><path d="M24 80l-6 6M29 82l-3 8M76 80l6 6M71 82l3 8" stroke="#e88a9a" stroke-width="3" stroke-linecap="round"/></svg>';
 
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function buildDeck(){
@@ -253,32 +263,37 @@ function endRound(w){
 
 function tile(x,note){
  if(x.kind==='goal'&&!x.revealed){
-  const dot=note?`<circle cx="31" cy="9" r="5" fill="${note==='gold'?'#f2b631':'#8a837b'}"/>`:'';
-  return `<svg viewBox="0 0 40 40"><rect x="1.5" y="1.5" width="37" height="37" rx="5" fill="#24485a" stroke="#8fc3d8" stroke-width="1.5"/><text x="20" y="28" text-anchor="middle" font-size="21" font-family="Rye,serif" fill="#d8f0fa">?</text>${dot}</svg>`;
+  const dot=note?`<circle cx="31" cy="9" r="5" fill="${note==='gold'?'#f2b631':'#9a938b'}" stroke="#efe2c4" stroke-width="1.5"/>`:'';
+  return `<svg viewBox="0 0 40 40"><rect width="40" height="40" rx="4" fill="#efe2c4"/><rect x="2.5" y="2.5" width="35" height="35" rx="2.5" fill="#1f3d52"/><rect x="2.5" y="2.5" width="35" height="35" rx="2.5" fill="url(#bk)"/><circle cx="20" cy="20" r="8.5" fill="#c9952a" stroke="#efe2c4" stroke-width="1.2"/><text x="20" y="24.5" text-anchor="middle" font-size="12" font-family="Rye,serif" fill="#3a2617">?</text>${dot}</svg>`;
  }
- const W=14,a=13;
- let bg='#5a4636',tun='#e7c58c';
- if(x.kind==='start'){bg='#36553a';tun='#e7c58c'}
- if(x.kind==='goal'){if(x.goal==='gold'){bg='#7a5410';tun='#f2b631'}else{bg='#47423d';tun='#9c958c'}}
- let s=`<svg viewBox="0 0 40 40"><rect width="40" height="40" rx="4" fill="${bg}"/>`;
+ const gold=x.kind==='goal'&&x.goal==='gold',stone=x.kind==='goal'&&!gold;
+ const fr=x.kind==='start'?'#e9c46a':gold?'#f2b631':'#efe2c4';
+ let s=`<svg viewBox="0 0 40 40"><rect width="40" height="40" rx="4" fill="${fr}"/><rect x="2.5" y="2.5" width="35" height="35" rx="2.5" fill="url(#${stone?'rg':'rk'})"/><rect x="2.5" y="2.5" width="35" height="35" rx="2.5" fill="url(#sp)"/>`;
+ const W=12,a=14,T='#24160d';
  const full=[[a,0,W,20],[20,a,20,W],[a,20,W,20],[0,a,20,W]],stub=[[a,0,W,11],[29,a,11,W],[a,29,W,11],[0,a,11,W]];
- x.e.forEach((o,i)=>{if(o){const [px,py,w,h]=(x.dead?stub:full)[i];s+=`<rect x="${px}" y="${py}" width="${w}" height="${h}" fill="${tun}"/>`}});
- if(x.dead)s+='<circle cx="20" cy="20" r="7" fill="#2a1f18"/>';
- else s+=`<rect x="${a}" y="${a}" width="${W}" height="${W}" fill="${tun}"/>`;
- if(x.kind==='start')s+='<circle cx="20" cy="20" r="5" fill="none" stroke="#36553a" stroke-width="2.5"/>';
- if(x.kind==='goal'&&x.goal==='gold')s+='<path d="M14 25l3-8h6l3 8z" fill="#fff3c4" stroke="#7a5410" stroke-width="1.2"/>';
- if(x.kind==='goal'&&x.goal!=='gold')s+='<circle cx="20" cy="20" r="6" fill="#6b645d"/>';
+ const rail=[[17.5,0,17.5,20,22.5,0,22.5,20],[20,17.5,40,17.5,20,22.5,40,22.5],[17.5,20,17.5,40,22.5,20,22.5,40],[0,17.5,20,17.5,0,22.5,20,22.5]];
+ let rails='';
+ x.e.forEach((o,i)=>{if(!o)return;const [px,py,w,h]=(x.dead?stub:full)[i];s+=`<rect x="${px}" y="${py}" width="${w}" height="${h}" fill="${T}"/>`;
+  if(!x.dead){const r=rail[i];rails+=`M${r[0]} ${r[1]}L${r[2]} ${r[3]}M${r[4]} ${r[5]}L${r[6]} ${r[7]}`}});
+ if(x.dead){
+  const rub=[[20,11],[29,20],[20,29],[11,20]];
+  x.e.forEach((o,i)=>{if(o){const [cx,cy]=rub[i];s+=`<circle cx="${cx-2.6}" cy="${cy+.6}" r="2.5" fill="#8a7f74"/><circle cx="${cx+2.3}" cy="${cy+.9}" r="2.1" fill="#6f655b"/><circle cx="${cx}" cy="${cy-1.6}" r="1.8" fill="#a59b8f"/>`}});
+ }else if(x.e.some(Boolean))s+=`<rect x="${a}" y="${a}" width="${W}" height="${W}" fill="${T}"/>`;
+ if(rails)s+=`<path d="${rails}" stroke="#b8925a" stroke-width="1" fill="none"/>`;
+ if(x.kind==='start')s+='<path d="M16.5 13v14M23.5 13v14M16.5 16h7M16.5 20h7M16.5 24h7" stroke="#e9c46a" stroke-width="1.6"/>';
+ if(gold)s+='<path d="M12 27l2.5-6h4.5l2.5 6zM19 27l2.5-7h4.5l2.5 7z" fill="#f2b631" stroke="#7a5410" stroke-width=".8"/><path d="M15.5 22l2-5.5h5l2 5.5z" fill="#ffe58a" stroke="#7a5410" stroke-width=".8"/>';
+ if(stone)s+='<ellipse cx="20" cy="21" rx="7" ry="5.5" fill="#8d8780" stroke="#4d4843" stroke-width=".8"/>';
  return s+'</svg>';
 }
 function cardHTML(c,i){
  const on=S.sel===i?' sel':'';
  if(c.t==='path'){
   const e=(S.sel===i&&S.rot)?rot(c.e):c.e;
-  return `<button class="card${on}" data-card="${i}" aria-label="${c.dead?'Dead-end':'Tunnel'} card">${tile({kind:'path',e,dead:c.dead}).replace('<svg','<svg class="t"')}</button>`;
+  return `<button class="card c-path${on}" data-card="${i}" aria-label="${c.dead?'Dead-end':'Tunnel'} card"><span class="art">${tile({kind:'path',e,dead:c.dead})}</span><span class="lab">${c.dead?'Dead end':'Tunnel'}</span></button>`;
  }
- const tools=c.tools?`<span class="tl">${c.tools.map(t=>`<span class="${c.t==='break'?'slash':''}">${ICON[t]}</span>`).join('')}</span>`:'';
  const lab={break:'Break',fix:'Fix',map:'Map',rock:'Rockfall'}[c.t];
- return `<button class="card c-${c.t}${on}" data-card="${i}">${tools||ICON[c.t]}<span>${lab}</span></button>`;
+ const art=c.tools?`<span class="tl n${c.tools.length}">${c.tools.map(t=>ICON[t]).join('')}</span><span class="badge ${c.t==='break'?'x':'ok'}">${c.t==='break'?'✕':'+'}</span>`:ICON[c.t];
+ return `<button class="card c-${c.t}${on}" data-card="${i}"><span class="art">${art}</span><span class="lab">${lab}</span></button>`;
 }
 function playersHTML(){
  return `<div class="players">${S.names.map((n,p)=>`<div class="pl${p===S.cur&&S.phase==='turn'?' on':''}">${esc(n)} <b>${S.scores[p]}g</b>${['pick','lamp','cart'].filter(t=>S.broken[p][t]).map(t=>`<span class="bad slash">${ICON[t]}</span>`).join('')}</div>`).join('')}</div>`;
@@ -314,7 +329,7 @@ function render(){
   const p=S.ri;
   if(!S.shown){app.innerHTML=`<div class="cover"><h2>Round ${S.round}</h2><p>Pass the phone to</p><h1>${nm(p)}</h1><p>Nobody else look!</p><button class="go big" data-act="showrole">I'm ${nm(p)}, show my role</button></div>`;return}
   const sab=S.roles[p]==='sab';
-  app.innerHTML=`<div class="cover"><p>${nm(p)}, you are…</p><div class="rolecard ${sab?'sab':'miner'}">${sab?'The Mole':'A Miner'}<small>${sab?'Quietly stop the tunnel reaching the gold. Don’t get caught.':'Dig a tunnel to the gold with the other miners. Watch out for the mole.'}</small></div><button class="go big" data-act="hiderole">Hide and pass on</button></div>`;
+  app.innerHTML=`<div class="cover"><p>${nm(p)}, you are…</p><div class="rolecard ${sab?'sab':'miner'}">${sab?MOLE:MINER}${sab?'The Mole':'A Miner'}<small>${sab?'Quietly stop the tunnel reaching the gold. Don’t get caught.':'Dig a tunnel to the gold with the other miners. Watch out for the mole.'}</small></div><button class="go big" data-act="hiderole">Hide and pass on</button></div>`;
   return;
  }
  if(P==='pass'){
