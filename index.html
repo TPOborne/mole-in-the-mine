@@ -238,6 +238,7 @@ const UI={
  rot:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/></svg>',
  bin:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
  x:'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+ undo:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>',
  plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
  book:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5M8 7h7"/></svg>',
  door:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6v18h8M10 12h11M18 9l3 3-3 3"/></svg>'
@@ -353,8 +354,11 @@ function finishAction(win){
  if(win==='coal'){endRound('sabs','coal');return}
  save();render();
 }
+const snap=()=>{S.undo=null;S.undo=JSON.stringify(S)};
+function undo(){if(!S.undo)return;const u=JSON.parse(S.undo);S=u;S.undo=null;S.sel=null;S.rot=0;S.acted=false;save();render()}
 function tapCell(k){
  const c=selCard();if(!c||S.acted||!targets().has(k))return;
+ if(c.t!=='map')snap();else S.undo=null;
  const [q,r]=k.split(',').map(Number);
  if(c.t==='path'){
   S.board[k]={kind:'path',e:selEdges(c),dead:c.dead,p:S.cur};fx.placed=k;buzz(12);S.done=c.dead?'Dead end laid':'Tunnel dug';
@@ -375,6 +379,7 @@ function claim(gi,v){
 }
 function useOn(p,tools){
  const c=selCard();if(!c||S.acted)return;
+ snap();
  tools=[].concat(tools);tools.forEach(t=>S.broken[p][t]=c.t==='break');fx.pip={p,tools};buzz(12);
  S.done=(c.t==='break'?'Broke ':'Fixed ')+(p===S.cur?'your':nm(p)+'’s')+' '+tools.map(t=>TOOLN[t]).join(' and ');
  log(S.cur,(c.t==='break'?'broke ':'fixed ')+(p===S.cur?'their own':nm(p)+'’s')+' '+tools.map(t=>TOOLN[t]).join(' and ')+'.');
@@ -387,7 +392,7 @@ function tapPlayer(p){
 function endTurn(){
  const n=S.names.length;
  S.seen[S.cur]=S.log.length;
- S.acted=false;S.sel=null;S.rot=0;sheet=null;S.done='';
+ S.acted=false;S.sel=null;S.rot=0;sheet=null;S.done='';S.undo=null;
  for(let s=1;s<=n;s++){const p=(S.cur+s)%n;if(S.hands[p].length){S.cur=p;S.phase='pass';save();render();return}}
  endRound('sabs','out');
 }
@@ -498,7 +503,7 @@ function sheetHTML(){
  return `<div class="scrim" data-act="scrim"><div class="sheet">${b}</div></div>`;
 }
 function statusMsg(tg,pt,c){
- if(S.acted)return [(S.done||'Done')+' · tap End turn',0];
+ if(S.acted)return [(S.done||'Done')+(S.undo?' · Undo or End turn':' · tap End turn'),0];
  if(!c)return ['Pick a card · hold the eye to see your role',0];
  if(c.t==='path'){if(anyBroken(S.cur))return ['Your tools are broken · you can’t dig',1];return tg.size?['Tap a glowing spot to dig',0]:['Nothing fits · try Rotate or discard it',1]}
  if(c.t==='rock')return tg.size?['Rockfall · tap a tunnel to collapse it',0]:['No tunnels to collapse yet',1];
@@ -539,7 +544,7 @@ function render(){
   <div class="felt">${boardHTML(tg,S.known[S.cur],canDig?c:null,true)}</div>
   <div class="status${warn?' warn':''}">${warn?UI.warn:(c||S.acted?UI.info:UI.eye)}<span>${msg}</span></div>
   <div class="hand${c?' has':''}${S.acted?' done':''}" style="grid-template-columns:repeat(${Math.max(hs,6)},minmax(0,1fr))">${slots.join('')}</div>
-  ${S.acted?'<div class="actions one"><button class="btn go" data-act="end">End turn</button></div>':`<div class="actions"><button class="btn" data-act="rot" ${canDig?'':'disabled'}>${UI.rot}Rotate</button><button class="btn${c?' red':''}" data-act="discard" ${c?'':'disabled'}>${UI.bin}Discard</button></div>`}`;
+  ${S.acted?(S.undo?`<div class="split"><button class="btn" data-act="undo">${UI.undo}Undo</button><button class="btn go" data-act="end">End turn</button></div>`:'<div class="actions one"><button class="btn go" data-act="end">End turn</button></div>'):`<div class="actions"><button class="btn" data-act="rot" ${canDig?'':'disabled'}>${UI.rot}Rotate</button><button class="btn${c?' red':''}" data-act="discard" ${c?'':'disabled'}>${UI.bin}Discard</button></div>`}`;
  }
  else if(P==='roundEnd'){
   const R=S.result,last=S.round>=3,moles=S.roles.map((r,i)=>r==='sab'?i:-1).filter(i=>i>=0);
@@ -591,8 +596,9 @@ app.addEventListener('click',e=>{
   case 'hiderole':S.shown=false;S.ri++;if(S.ri>=S.names.length)S.phase='pass';save();render();break;
   case 'begin':S.phase='turn';S.sel=null;S.acted=false;save();render();break;
   case 'rot':{S.rot=S.rot?0:1;render();const el=document.querySelector('.card.sel');if(el){el.classList.toggle('turned');void el.offsetWidth;el.classList.toggle('turned')}break}
-  case 'discard':if(selCard()){S.done='Card discarded';log(S.cur,'discarded a card.');finishAction(null)}break;
+  case 'discard':if(selCard()){snap();S.done='Card discarded';log(S.cur,'discarded a card.');finishAction(null)}break;
   case 'end':endTurn();break;
+  case 'undo':undo();break;
   case 'next':if(S.round>=3){S.phase='gameEnd';fx.confetti=true;save();render()}else startRound(((S.first|0)+1)%S.names.length);break;
   case 'again':newGame(S.names.slice());break;
   case 'setup':S={phase:'setup',names:S.names.slice()};save();render();break;
