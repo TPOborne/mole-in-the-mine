@@ -69,8 +69,10 @@ body.short #app{gap:8px}
 .prow{display:flex;gap:12px;align-items:center;background:var(--s1);box-shadow:var(--hi);border-radius:12px;padding:0 4px 0 12px;height:52px;transition:box-shadow .15s}
 .prow:focus-within{box-shadow:0 0 0 2px var(--pc)}
 .prow input{flex:1;height:100%;background:none;border:0;color:var(--ink);font:600 16px Outfit,system-ui,sans-serif;outline:none}
-.prow button{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;color:var(--mute)}
-.prow button:disabled{visibility:hidden}
+.prow .avbtn{width:44px;height:44px;margin-left:-8px;display:grid;place-items:center;border-radius:50%}.prow .avbtn .av{width:32px;height:32px;box-shadow:0 0 0 2px var(--s1),0 0 0 3.5px #ffffff40}
+.prow button[data-rm]{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;color:var(--mute)}
+.prow button[data-rm]:disabled{visibility:hidden}
+.swatches{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;justify-items:center}.sw{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:14px;color:#1a120c}.sw.on{box-shadow:0 0 0 3px var(--s1),0 0 0 5px var(--ink)}.sw:disabled{opacity:.3}
 .addrow{height:52px;border-radius:12px;border:1.5px dashed #ffffff26;color:var(--mute);font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;width:100%}
 .addrow svg{width:18px;height:18px}
 </style>
@@ -208,7 +210,7 @@ const KEY='mole-mine-v5',COLS=5,ROWS=9,START=[2,8],GOALS=[[0,0],[2,0],[4,0]];
 const D=[[0,-1],[1,0],[0,1],[-1,0]];
 const TOOLN={pick:'pickaxe',lamp:'lantern',cart:'cart'};
 const SABS=[0,0,0,1,1,2,2,3,3,3,4],MINERS=[0,0,0,3,4,4,5,5,6,7,7];
-const PCOL=['#e8845a','#5bb0e0','#e86f8a','#4cc07d','#b28ae8','#d9c24a','#47cbc3','#f29bc4','#9aa8b6','#c98f5a'];
+const PCOL=['#f2c94c','#5bb0e0','#e86f8a','#4cc07d','#e8845a','#b28ae8','#47cbc3','#f29bc4','#9aa8b6','#c98f5a'];
 const app=document.getElementById('app');
 let S=null,sheet=null,quitArm=false,fx={};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -218,7 +220,9 @@ const rotN=(e,n)=>{let r=e.slice();for(let i=0;i<(n|0);i++)r=[r[3],r[0],r[1],r[2
 const K=(c,r)=>c+','+r;
 const handSize=n=>n<=5?6:n<=7?5:4;
 const nm=p=>esc(S.names[p]);
-const pc=p=>PCOL[p%PCOL.length];
+const pcols=n=>n<=3?n:n===4?2:n<=6?3:Math.ceil(n/2);
+const pc=p=>(S&&S.colors&&S.colors[p])||PCOL[p%PCOL.length];
+const freeCol=()=>PCOL.find(c=>!(S.colors||[]).includes(c))||PCOL[0];
 const mix=(a,b,t)=>'#'+[1,3,5].map(i=>Math.round(parseInt(a.substr(i,2),16)*t+parseInt(b.substr(i,2),16)*(1-t)).toString(16).padStart(2,'0')).join('');
 const cardBg=p=>p==null||p<0?'#1c1713':mix(pc(p),'#1c1713',.72);
 const av=(p,cls='')=>`<span class="av ${cls}" style="background:${pc(p)}">${esc((S.names[p]||'?').trim().charAt(0).toUpperCase()||'?')}</span>`;
@@ -264,7 +268,7 @@ function buildDeck(){
  return shuffle(d);
 }
 const goldPool=()=>shuffle([...Array(16).fill(1),...Array(8).fill(2),...Array(4).fill(3)]);
-function newGame(names){S={names,scores:names.map(()=>0),hist:[],round:0,gold:goldPool()};startRound(Math.floor(Math.random()*names.length))}
+function newGame(names){S={names,colors:S.colors.slice(0,names.length),scores:names.map(()=>0),hist:[],round:0,gold:goldPool()};startRound(Math.floor(Math.random()*names.length))}
 function startRound(first){
  const n=S.names.length;
  S.round++;
@@ -453,7 +457,7 @@ function actionSVG(c){
 
 /* ---------- layout sizing: board always fills the width; on short screens it shrinks to fit ---------- */
 function fit(){
- const W=Math.min(innerWidth,480),H=innerHeight,n=S&&S.names?S.names.length:3,rows=n<=4?1:2;
+ const W=Math.min(innerWidth,480),H=innerHeight,n=S&&S.names?S.names.length:3,rows=Math.ceil(n/pcols(n));
  const short=H<820;
  document.body.classList.toggle('short',short);
  const players=56*rows+8*(rows-1);
@@ -480,7 +484,7 @@ function boardHTML(tg,note,ghostCard,anim,reveal){
  return h+'</div>';
 }
 function playersHTML(pt){
- const n=S.names.length,cols=n<=4?n:Math.ceil(n/2),c=selCard(),brk=c?.t==='break',choosing=c&&(c.t==='break'||c.t==='fix')&&!S.acted;
+ const n=S.names.length,cols=pcols(n),c=selCard(),brk=c?.t==='break',choosing=c&&(c.t==='break'||c.t==='fix')&&!S.acted;
  return `<div class="players${choosing?' choosing':''}" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${S.names.map((_,p)=>`<button class="pt${p===S.cur?' cur':''}${pt[p]?' tg':''}" data-p="${p}" style="--pc:${pc(p)};--rc:${brk?'var(--red)':'var(--green)'}">${av(p)}<span class="n">${nm(p)}</span><span class="pips">${['pick','lamp','cart'].map(t=>`<span class="${S.broken[p][t]?'x':''}${fx.pip&&fx.pip.p===p&&fx.pip.tools.includes(t)?(S.broken[p][t]?' pop':' fixed'):''}" aria-label="${TOOLN[t]}${S.broken[p][t]?' broken':''}">${ICON[t]}</span>`).join('')}</span></button>`).join('')}</div>`;
 }
 function roleFace(p){const sab=S.roles[p]==='sab';return `<div class="face front ${sab?'sab':'miner'}"><i class="band" style="background:${pc(p)}"></i>${sab?MOLE:MINER}<b>${sab?'The Mole':'A Miner'}</b><small>${sab?'Quietly stop the tunnel reaching the gold. Don’t get caught.':'Dig a tunnel to the gold with the others. Watch out for the mole.'}</small></div>`}
@@ -499,6 +503,7 @@ function sheetHTML(){
  let b='';
  if(sheet.type==='peek')b=`<div class="peek">${tile({kind:'goal',goal:sheet.g==='gold'?'gold':'stoneA',revealed:true,e:sheet.g==='gold'?[true,true,true,true]:edges('NW'),dead:false})}<div><h2>${sheet.g==='gold'?'That’s the gold':'That’s coal'}</h2><p>Only you know this. Tell the table what you saw, truthfully or not, or keep it to yourself.</p></div></div><div class="actions"><button class="btn" data-claim="${sheet.gi}|gold"><i class="cl gold" style="--pc:${pc(S.cur)}"></i>Claim gold</button><button class="btn" data-claim="${sheet.gi}|coal"><i class="cl coal" style="--pc:${pc(S.cur)}"></i>Claim coal</button></div><button class="btn go" data-act="close">Keep it secret</button>`;
  if(sheet.type==='menu')b=`<h2>Menu</h2><button class="lrow" data-act="rules">${UI.book}How to play</button><button class="lrow red${quitArm?' arm':''}" data-act="quit">${UI.door}${quitArm?'Tap again to quit this game':'Quit game'}</button><button class="btn go" data-act="close">Back to game</button>`;
+ if(sheet.type==='color'){const i=sheet.i;b=`<h2>Pick a colour for ${nm(i)}</h2><div class="swatches">${PCOL.map(c=>{const owner=S.colors.indexOf(c);return `<button class="sw${owner===i?' on':''}" style="background:${c}" data-pick="${c}" ${owner>=0&&owner!==i?'disabled':''} aria-label="colour">${owner>=0&&owner!==i?esc((S.names[owner]||'?').trim().charAt(0).toUpperCase()):''}</button>`}).join('')}</div><button class="btn go" data-act="close">Done</button>`}
  if(sheet.type==='rules')b=`<h2>How to play</h2><div class="legend">${[[tile({kind:'path',e:edges('NES'),dead:false,p:S.cur>=0&&S.roles?S.cur:0}),'Tunnel'],[tile({kind:'path',e:edges('NS'),dead:true,p:S.cur>=0&&S.roles?S.cur:0}),'Dead end'],[actionSVG({t:'break',tools:['pick']}),'Break'],[actionSVG({t:'fix',tools:['lamp']}),'Fix']].map(([a,l])=>`<div>${a}<span>${l}</span></div>`).join('')}</div>${RULES}<button class="btn go" data-act="close">Got it</button>`;
  return `<div class="scrim" data-act="scrim"><div class="sheet">${b}</div></div>`;
 }
@@ -517,8 +522,8 @@ function render(){
  app.style.background='';
  if(P==='setup'){
   h=`<div class="center"><div class="logo">${tile({kind:'path',e:edges('NES'),dead:false,p:0})}${tile({kind:'path',e:edges('NESW'),dead:false,p:1})}${tile({kind:'path',e:edges('NSW'),dead:false,p:2})}</div>
-  <div class="hero">Mole in the Mine</div><div class="sub">Dig for gold. Find the traitor. One phone, passed around the table.</div>
-  <div class="plist">${S.names.map((n,i)=>`<div class="prow" style="--pc:${pc(i)}">${av(i)}<input data-name="${i}" value="${esc(n)}" maxlength="12" aria-label="Player ${i+1} name"><button data-rm="${i}" aria-label="Remove player" ${S.names.length<=3?'disabled':''}>${UI.x}</button></div>`).join('')}
+  <div class="hero">Mole in the Mine</div><div class="sub">Dig for gold. Find the traitor. One phone, passed around the table. Tap a colour to change it.</div>
+  <div class="plist">${S.names.map((n,i)=>`<div class="prow" style="--pc:${pc(i)}"><button class="avbtn" data-color="${i}" aria-label="Change colour">${av(i)}</button><input data-name="${i}" value="${esc(n)}" maxlength="12" aria-label="Player ${i+1} name"><button data-rm="${i}" aria-label="Remove player" ${S.names.length<=3?'disabled':''}>${UI.x}</button></div>`).join('')}
   ${S.names.length<10?`<button class="addrow" data-act="add">${UI.plus}Add player</button>`:''}</div></div>
   <div class="foot split"><button class="btn" data-act="rules">How to play</button><button class="btn go" data-act="start">Start game</button></div>`;
  }
@@ -588,9 +593,11 @@ app.addEventListener('click',e=>{
  if(b.dataset.cell){tapCell(b.dataset.cell);return}
  if(b.dataset.claim){const [gi,v]=b.dataset.claim.split('|');claim(+gi,v);return}
  if(b.dataset.p!=null){tapPlayer(+b.dataset.p);return}
- if(b.dataset.rm!=null){if(S.names.length>3){S.names.splice(+b.dataset.rm,1);save();render()}return}
+ if(b.dataset.rm!=null){if(S.names.length>3){S.names.splice(+b.dataset.rm,1);S.colors.splice(+b.dataset.rm,1);save();render()}return}
+ if(b.dataset.color!=null){sheet={type:'color',i:+b.dataset.color};render();return}
+ if(b.dataset.pick){S.colors[sheet.i]=b.dataset.pick;save();render();return}
  switch(a){
-  case 'add':{S.names.push('Player '+(S.names.length+1));save();render();const ins=app.querySelectorAll('input');const last=ins[ins.length-1];if(last){last.focus();last.select()}break}
+  case 'add':{S.colors.push(freeCol());S.names.push('Player '+(S.names.length+1));save();render();const ins=app.querySelectorAll('input');const last=ins[ins.length-1];if(last){last.focus();last.select()}break}
   case 'start':newGame(S.names.map((n,i)=>n.trim()||'Player '+(i+1)));break;
   case 'showrole':S.shown=true;fx.flip=true;render();break;
   case 'hiderole':S.shown=false;S.ri++;if(S.ri>=S.names.length)S.phase='pass';save();render();break;
@@ -601,11 +608,11 @@ app.addEventListener('click',e=>{
   case 'undo':undo();break;
   case 'next':if(S.round>=3){S.phase='gameEnd';fx.confetti=true;save();render()}else startRound(((S.first|0)+1)%S.names.length);break;
   case 'again':newGame(S.names.slice());break;
-  case 'setup':S={phase:'setup',names:S.names.slice()};save();render();break;
+  case 'setup':S={phase:'setup',names:S.names.slice(),colors:S.colors.slice()};save();render();break;
   case 'menu':sheet={type:'menu'};render();break;
   case 'rules':sheet={type:'rules',from:sheet&&sheet.type==='menu'?'menu':''};render();break;
   case 'close':sheet=sheet&&sheet.from==='menu'?{type:'menu'}:null;render();break;
-  case 'quit':if(quitArm){quitArm=false;sheet=null;S={phase:'setup',names:S.names.slice()};save();render()}else{quitArm=true;render()}break;
+  case 'quit':if(quitArm){quitArm=false;sheet=null;S={phase:'setup',names:S.names.slice(),colors:S.colors.slice()};save();render()}else{quitArm=true;render()}break;
  }
 });
 let lastShort=null;
@@ -615,6 +622,7 @@ function start(d){
  if(d&&d.S)S=d.S;
  else{try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.phase)S=s}catch(e){}}
  if(!S)S={phase:'setup',names:['Tom','Bea','Ben']};
+ if(!S.colors)S.colors=S.names.map((_,i)=>PCOL[i%PCOL.length]);
  if(S.phase==='reveal'&&S.shown)S.shown=false;
  lastShort=innerHeight<820;
  window.claude?.hot?.snapshot(()=>({S}));
