@@ -140,12 +140,12 @@ body.short #app{gap:8px}
 body.short .status{display:none}
 .hand{flex:none;display:grid;gap:8px}
 .card{height:50px;display:flex;align-items:flex-end;transition:opacity .2s,filter .2s}
-.card svg{display:block;width:100%;aspect-ratio:56/40;border-radius:6px;box-shadow:0 4px 10px #0007;transform:translateY(var(--ty,0)) scale(var(--sc,1)) rotate(var(--rt,0deg));transition:transform .3s cubic-bezier(.3,1.4,.5,1)}
-.card.sel{--ty:-8px;--sc:1.06}.card.sel svg{outline:2px solid var(--gold);outline-offset:2px}
+.card>svg{display:block;width:100%;aspect-ratio:56/40;border-radius:6px;box-shadow:0 4px 10px #0007;transform:translateY(var(--ty,0)) scale(var(--sc,1)) rotate(var(--rt,0deg));transition:transform .3s cubic-bezier(.3,1.4,.5,1)}
+.card.sel{--ty:-8px;--sc:1.06}.card.sel>svg{outline:2px solid var(--gold);outline-offset:2px}
 .card.turned{--rt:180deg}
 .hand.has .card:not(.sel){opacity:.55;filter:saturate(.7)}
 .hand.done .card{opacity:.4;pointer-events:none}
-.card.new svg{animation:draw .3s ease-out}
+.card.new>svg{animation:draw .3s ease-out}
 @keyframes draw{from{transform:translateY(24px);opacity:0}}
 .slot{height:50px;display:flex;align-items:flex-end}.slot::before{content:"";width:100%;aspect-ratio:56/40;border-radius:6px;box-shadow:inset 0 0 0 1.5px #ffffff12}
 .actions{flex:none;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
