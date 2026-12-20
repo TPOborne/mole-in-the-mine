@@ -212,6 +212,8 @@ const K=(c,r)=>c+','+r;
 const handSize=n=>n<=5?6:n<=7?5:4;
 const nm=p=>esc(S.names[p]);
 const pc=p=>PCOL[p%PCOL.length];
+const mix=(a,b,t)=>'#'+[1,3,5].map(i=>Math.round(parseInt(a.substr(i,2),16)*t+parseInt(b.substr(i,2),16)*(1-t)).toString(16).padStart(2,'0')).join('');
+const cardBg=p=>p==null||p<0?'#1c1713':mix(pc(p),'#1c1713',.55);
 const av=(p,cls='')=>`<span class="av ${cls}" style="background:${pc(p)}">${esc((S.names[p]||'?').trim().charAt(0).toUpperCase()||'?')}</span>`;
 const ICON={
  pick:'<svg class="ic" viewBox="0 0 24 24"><g transform="rotate(-35 12 12)"><path d="M2.5 9C6 4.5 18 4.5 21.5 9l-1.6 1.2C16.5 7 7.5 7 4.1 10.2z"/><rect x="10.8" y="6.5" width="2.4" height="15.5" rx="1.1"/></g></svg>',
@@ -345,7 +347,7 @@ function tapCell(k){
  const c=selCard();if(!c||S.acted||!targets().has(k))return;
  const [q,r]=k.split(',').map(Number);
  if(c.t==='path'){
-  S.board[k]={kind:'path',e:selEdges(c),dead:c.dead};fx.placed=k;
+  S.board[k]={kind:'path',e:selEdges(c),dead:c.dead,p:S.cur};fx.placed=k;
   log(S.cur,c.dead?'laid a dead end.':'dug a tunnel.');
   finishAction(revealGoals());
  }else if(c.t==='rock'){
@@ -403,13 +405,13 @@ function tile(x,note){
  }
  const gold=x.kind==='goal'&&x.goal==='gold',coal=x.kind==='goal'&&!gold;
  const fr=x.kind==='start'?'#e9c46a':gold?'#f5b83d':'#4a3d31';
- let g=`<rect x="2" y="2" width="36" height="52" rx="3" fill="${coal?'#3a3631':'#1c1713'}"/>`;
- const T='#d8b57a';
+ let g=`<rect x="2" y="2" width="36" height="52" rx="3" fill="${coal?'#3a3631':cardBg(x.p)}"/>`;
+ const T='#f1e2c2';
  const full=[[14,0,12,28],[20,22,20,12],[14,28,12,28],[0,22,20,12]],stub=[[14,0,12,10],[30,22,10,12],[14,46,12,10],[0,22,10,12]];
  const rail=['M17.5 0V28M22.5 0V28','M20 25.5H40M20 30.5H40','M17.5 28V56M22.5 28V56','M0 25.5H20M0 30.5H20'];
  let rails='';
  p.forEach((o,i)=>{if(!o)return;const [px,py,w,h]=(x.dead?stub:full)[i];g+=`<rect x="${px}" y="${py}" width="${w}" height="${h}" fill="${T}"/>`;if(!x.dead)rails+=rail[i]});
- if(x.dead){const bd=[[20,10],[30,28],[20,46],[10,28]];p.forEach((o,i)=>{if(o){const [cx,cy]=bd[i];g+=`<circle cx="${cx}" cy="${cy}" r="5.5" fill="#8a7f74" stroke="#1c1713" stroke-width="1.4"/><circle cx="${cx-1.6}" cy="${cy-1.6}" r="1.7" fill="#b3aa9f"/>`}})}
+ if(x.dead){const bd=[[20,10],[30,28],[20,46],[10,28]];p.forEach((o,i)=>{if(o){const [cx,cy]=bd[i];g+=`<circle cx="${cx}" cy="${cy}" r="5.5" fill="#5a524a" stroke="#f1e2c2" stroke-width="1.4"/><circle cx="${cx-1.6}" cy="${cy-1.6}" r="1.7" fill="#b3aa9f"/>`}})}
  else if(p.some(Boolean))g+=`<rect x="14" y="22" width="12" height="12" fill="${T}"/>`;
  let o='';
  if(x.kind==='start')o='<path d="M24.5 12v16M31.5 12v16M24.5 15h7M24.5 20h7M24.5 25h7" stroke="#1c1713" stroke-width="1.6"/>';
@@ -450,7 +452,7 @@ function boardHTML(tg,note,ghostCard,anim,reveal){
  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
   const k=K(c,r),x=S.board[k],gi=GOALS.findIndex(([a,b])=>a===c&&b===r);
   let cls='',inner=x?tile(x,note&&gi>=0?note[gi]:null):'';
-  if(tg.has(k)){if(x)cls=' okx';else{cls=' ok';if(ghostCard)inner=`<span class="ghost">${tile({kind:'path',e:selEdges(ghostCard),dead:ghostCard.dead})}</span>`}}
+  if(tg.has(k)){if(x)cls=' okx';else{cls=' ok';if(ghostCard)inner=`<span class="ghost">${tile({kind:'path',e:selEdges(ghostCard),dead:ghostCard.dead,p:S.cur})}</span>`}}
   if(anim){if(fx.placed===k)cls+=' drop';if((fx.revealed||[]).includes(k))cls+=' reveal'}
   if(reveal&&reveal.includes(k))cls+=' reveal';
   h+=`<button class="cell${cls}" data-cell="${k}" style="--rc:${rc}" aria-label="square ${c+1},${r+1}">${inner}</button>`;
@@ -514,7 +516,7 @@ function render(){
  else if(P==='turn'){
   const tg=targets(),pt=playerTargets(),c=selCard(),[msg,warn]=statusMsg(tg,pt,c);
   const hs=handSize(S.names.length),hand=S.hands[S.cur],canDig=c&&c.t==='path'&&!anyBroken(S.cur);
-  const slots=hand.map((cd,i)=>`<button class="card${S.sel===i?' sel':''}${S.sel===i&&S.rot?' flip':''}${fx.drawn===cd.id?' new':''}" data-card="${i}" aria-label="${cd.t==='path'?(cd.dead?'Dead end':'Tunnel'):LAB[cd.t]} card">${cd.t==='path'?tile({kind:'path',e:cd.e,dead:cd.dead}):actionSVG(cd)}</button>`);
+  const slots=hand.map((cd,i)=>`<button class="card${S.sel===i?' sel':''}${S.sel===i&&S.rot?' flip':''}${fx.drawn===cd.id?' new':''}" data-card="${i}" aria-label="${cd.t==='path'?(cd.dead?'Dead end':'Tunnel'):LAB[cd.t]} card">${cd.t==='path'?tile({kind:'path',e:cd.e,dead:cd.dead,p:S.cur}):actionSVG(cd)}</button>`);
   for(let i=hand.length;i<hs;i++)slots.push('<div class="slot"></div>');
   h=`<div class="topbar"><button class="ib" data-act="menu" aria-label="Menu">${UI.menu}</button><div class="ttl"><b>${nm(S.cur)}’s turn</b><span class="${short&&warn?'warn':''}">${short?msg:`Round ${S.round} of 3 · ${S.deck.length} cards left`}</span></div><button class="ib" id="rolebtn" aria-label="Hold to see your role">${UI.eye}</button></div>
   ${playersHTML(pt)}
