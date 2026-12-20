@@ -124,6 +124,9 @@ body.short #app{gap:8px}
  box-shadow:inset 0 0 0 1px #ffffff0a,inset 0 16px 40px #0008}
 .board{display:grid;grid-template-columns:repeat(5,var(--cw));grid-template-rows:repeat(9,calc(var(--cw)/1.4));gap:2px;touch-action:manipulation}
 .cell{position:relative;border-radius:6px;display:block}
+.claims{position:absolute;left:0;right:0;bottom:4px;display:flex;justify-content:center;gap:4px;pointer-events:none}
+.cl{width:16px;height:16px;border-radius:50%;box-shadow:0 0 0 2px var(--pc),0 2px 4px #000a;animation:pop .4s cubic-bezier(.3,1.6,.5,1)}
+.cl.gold{background:radial-gradient(circle at 35% 35%,#ffe58a,#f5b83d 60%,#a87818)}.cl.coal{background:radial-gradient(circle at 35% 35%,#6b6560,#2a2725 60%,#111)}
 .cell:empty{box-shadow:inset 0 0 0 1px #ffffff26;background:#ffffff06}
 .cell svg{display:block;width:100%;height:100%;filter:drop-shadow(0 2px 3px #000a)}
 .cell.ok{outline:1.5px dashed var(--gold);outline-offset:-1.5px}
@@ -273,6 +276,7 @@ function startRound(first){
  const g=shuffle(['gold','stoneA','stoneB']);
  GOALS.forEach(([c,r],i)=>S.board[K(c,r)]={kind:'goal',goal:g[i],revealed:false,e:[true,true,true,true],dead:false});
  S.known=S.names.map(()=>({}));
+ S.claims=[[],[],[]];
  S.seen=S.names.map(()=>0);
  Object.assign(S,{first,cur:first,phase:'reveal',ri:0,shown:false,sel:null,rot:0,acted:false,result:null,log:[]});
  log(-1,'Round '+S.round+' has started.');
@@ -361,8 +365,13 @@ function tapCell(k){
  }else if(c.t==='map'){
   const gi=GOALS.findIndex(([a,b])=>a===q&&b===r),g=S.board[k].goal==='gold'?'gold':'coal';
   S.known[S.cur][gi]=g;S.done='Goal checked';log(S.cur,'secretly checked a goal card.');
-  sheet={type:'peek',g};finishAction(null);
+  sheet={type:'peek',g,gi};finishAction(null);
  }
+}
+const POS=['left','middle','right'];
+function claim(gi,v){
+ S.claims[gi]=S.claims[gi].filter(c=>c.p!==S.cur).concat({p:S.cur,v});
+ log(S.cur,`claims the ${POS[gi]} goal is ${v}.`);S.done=`You claimed ${v}`;sheet=null;buzz(12);save();render();
 }
 function useOn(p,tools){
  const c=selCard();if(!c||S.acted)return;
@@ -460,6 +469,7 @@ function boardHTML(tg,note,ghostCard,anim,reveal){
   if(tg.has(k)){if(x)cls=' okx';else{cls=' ok';if(ghostCard)inner=`<span class="ghost">${tile({kind:'path',e:selEdges(ghostCard),dead:ghostCard.dead,p:S.cur})}</span>`}}
   if(anim){if(fx.placed===k)cls+=' drop';if((fx.revealed||[]).includes(k))cls+=' reveal'}
   if(reveal&&reveal.includes(k))cls+=' reveal';
+  if(gi>=0&&S.claims&&S.claims[gi].length)inner+=`<span class="claims">${S.claims[gi].map(cl=>`<i class="cl ${cl.v}" style="--pc:${pc(cl.p)}" title="${nm(cl.p)} says ${cl.v}"></i>`).join('')}</span>`;
   h+=`<button class="cell${cls}" data-cell="${k}" style="--rc:${rc}" aria-label="square ${c+1},${r+1}">${inner}</button>`;
  }
  return h+'</div>';
@@ -476,12 +486,13 @@ const RULES=`<ul>
 <li><b>Break</b> a player’s pickaxe, lantern or cart and they can’t dig until it’s fixed. <b>Fix</b> repairs the tools shown on the card.</li>
 <li><b>Map</b> lets you secretly check a goal card. <b>Rockfall</b> removes a tunnel.</li>
 <li>Reach the gold and the miners share it. Hit coal or run out of cards and the mole wins.</li>
+<li>After a <b>Map</b> you can publicly claim gold or coal. Claims sit on the goal card in that player’s colour, and they might be lies.</li>
 <li>Cards show in the colour of whoever played them.</li>
 <li>Three rounds, new roles each time. Most gold wins.</li></ul>`;
 function sheetHTML(){
  if(!sheet)return '';
  let b='';
- if(sheet.type==='peek')b=`<div class="peek">${tile({kind:'goal',goal:sheet.g==='gold'?'gold':'stoneA',revealed:true,e:sheet.g==='gold'?[true,true,true,true]:edges('NW'),dead:false})}<div><h2>${sheet.g==='gold'?'That’s the gold':'That’s coal'}</h2><p>Only you know this. A dot marks it on your turns.</p></div></div><button class="btn go" data-act="close">Got it</button>`;
+ if(sheet.type==='peek')b=`<div class="peek">${tile({kind:'goal',goal:sheet.g==='gold'?'gold':'stoneA',revealed:true,e:sheet.g==='gold'?[true,true,true,true]:edges('NW'),dead:false})}<div><h2>${sheet.g==='gold'?'That’s the gold':'That’s coal'}</h2><p>Only you know this. Tell the table what you saw, truthfully or not, or keep it to yourself.</p></div></div><div class="actions"><button class="btn" data-claim="${sheet.gi}|gold"><i class="cl gold" style="--pc:${pc(S.cur)}"></i>Claim gold</button><button class="btn" data-claim="${sheet.gi}|coal"><i class="cl coal" style="--pc:${pc(S.cur)}"></i>Claim coal</button></div><button class="btn go" data-act="close">Keep it secret</button>`;
  if(sheet.type==='menu')b=`<h2>Menu</h2><button class="lrow" data-act="rules">${UI.book}How to play</button><button class="lrow red${quitArm?' arm':''}" data-act="quit">${UI.door}${quitArm?'Tap again to quit this game':'Quit game'}</button><button class="btn go" data-act="close">Back to game</button>`;
  if(sheet.type==='rules')b=`<h2>How to play</h2><div class="legend">${[[tile({kind:'path',e:edges('NES'),dead:false,p:S.cur>=0&&S.roles?S.cur:0}),'Tunnel'],[tile({kind:'path',e:edges('NS'),dead:true,p:S.cur>=0&&S.roles?S.cur:0}),'Dead end'],[actionSVG({t:'break',tools:['pick']}),'Break'],[actionSVG({t:'fix',tools:['lamp']}),'Fix']].map(([a,l])=>`<div>${a}<span>${l}</span></div>`).join('')}</div>${RULES}<button class="btn go" data-act="close">Got it</button>`;
  return `<div class="scrim" data-act="scrim"><div class="sheet">${b}</div></div>`;
@@ -570,6 +581,7 @@ app.addEventListener('click',e=>{
  if(a!=='quit')quitArm=false;
  if(b.dataset.card!=null&&!S.acted){const i=+b.dataset.card;if(S.sel!==i){S.sel=i;S.rot=0;render()}return}
  if(b.dataset.cell){tapCell(b.dataset.cell);return}
+ if(b.dataset.claim){const [gi,v]=b.dataset.claim.split('|');claim(+gi,v);return}
  if(b.dataset.p!=null){tapPlayer(+b.dataset.p);return}
  if(b.dataset.rm!=null){if(S.names.length>3){S.names.splice(+b.dataset.rm,1);save();render()}return}
  switch(a){
