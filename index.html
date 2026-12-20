@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1a130f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Mole in the Mine</title>
+<meta name="claude:search" content="A pass-and-play hidden-traitor tunnel-digging card game for 3 to 10 players on one phone. Miners lay tunnel cards to reach hidden gold while a secret mole tries to sabotage them with dead ends, broken tools and rockfalls. Dark mine-themed board with a tile grid, a card hand and private role screens. Similar to social deduction and tile-laying party games.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rye&family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#1a130f;--panel:#2a1f18;--line:#4a3a2e;--ink:#f3e6d0;--dim:#bfa98c;--gold:#f2b631;--red:#e0533d;--green:#5cbf73;--blue:#5aa6c8}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:radial-gradient(ellipse at 50% -10%,#3a2a1c 0,var(--bg) 60%) fixed,var(--bg);color:var(--ink);font:16px/1.45 Rubik,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+h1,h2{font-family:Rye,Georgia,serif;font-weight:400;line-height:1.05;margin:0}
+button{font:inherit;color:inherit;cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:10px 16px;background:var(--line)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button.go{background:var(--gold);color:#241507;font-weight:700}
+button:disabled{opacity:.4;cursor:default}
+input{font:inherit;font-size:16px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px;width:100%}
+#app{max-width:640px;margin:0 auto;padding:12px 12px 32px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.cover{min-height:88vh;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:18px}
+.cover h1{font-size:clamp(34px,10vw,52px);color:var(--gold)}
+.cover p{color:var(--dim);margin:0;max-width:34ch}
+.big{font-size:20px;padding:16px 26px}
+.setup{display:grid;gap:10px;width:100%;max-width:380px}
+.row{display:flex;gap:8px;align-items:center}
+.row button{flex:none;padding:10px 14px}
+details{background:var(--panel);border-radius:12px;padding:10px 14px;text-align:left;width:100%;max-width:380px;color:var(--dim);font-size:15px}
+summary{cursor:pointer;color:var(--ink);font-weight:500;min-height:28px}
+details li{margin:4px 0}
+.rolecard{width:200px;aspect-ratio:3/4;border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;font-family:Rye,serif;font-size:28px}
+.rolecard small{font:15px/1.35 Rubik,sans-serif}
+.miner{background:linear-gradient(160deg,#f6c84b,#b97a12);color:#2a1705}
+.sab{background:linear-gradient(160deg,#7d2a20,#2b0f0c);color:#ffd9cf;border:2px solid var(--red)}
+</style>
+<style>
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.top h2{font-size:22px;color:var(--gold)}
+.top span{color:var(--dim);font-size:14px}
+.players{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.pl{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:4px 9px;font-size:14px;display:flex;gap:6px;align-items:center}
+.pl.on{border-color:var(--gold)}
+.pl b{color:var(--gold);font-weight:500}
+.ic{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.bad{color:var(--red)}
+.board{--cs:clamp(25px,calc((min(100vw,640px) - 26px)/13),44px);display:grid;grid-template-columns:repeat(13,var(--cs));grid-auto-rows:var(--cs);justify-content:center;background:#120d0a;border:1px solid var(--line);border-radius:12px;padding:1px;touch-action:manipulation}
+.cell{border:1px solid #1f1712;display:block;padding:0;min-height:0;border-radius:3px;background:transparent}
+.cell svg{display:block;width:100%;height:100%}
+.cell.ok{background:rgba(242,182,49,.28);box-shadow:inset 0 0 0 2px var(--gold);animation:glow 1.2s ease-in-out infinite alternate}
+.cell.okx{box-shadow:inset 0 0 0 3px var(--gold);border-radius:5px}
+@keyframes glow{to{background:rgba(242,182,49,.12)}}
+.msg{min-height:44px;margin:10px 0 8px;color:var(--ink);font-size:15px}
+.msg.warn{color:#ffb4a6}
+.hand{display:flex;gap:6px;overflow-x:auto;padding:4px 2px 8px}
+.card{flex:none;width:52px;height:76px;padding:0;border-radius:9px;background:#3b2c21;border:2px solid transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:11px;font-weight:700;line-height:1}
+.card svg.t{width:42px;height:42px}
+.card.sel{border-color:var(--gold);transform:translateY(-6px)}
+.c-break{background:#6e2219;color:#ffd6cc}.c-fix{background:#1f5a32;color:#d6ffe0}.c-map{background:#214a60;color:#d5f1ff}.c-rock{background:#4d4842;color:#eee}
+.tl{display:flex;gap:1px}.tl .ic{width:16px;height:16px}
+.slash{position:relative}.slash::after{content:"";position:absolute;left:-1px;right:-1px;top:50%;height:2px;background:currentColor;transform:rotate(-40deg)}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.ctrl button{flex:1 1 auto}
+.peekbox{background:var(--panel);border:1px solid var(--gold);border-radius:12px;padding:10px 14px;margin:6px 0;font-weight:500}
+.log{margin-top:14px;font-size:14px;color:var(--dim);display:grid;gap:2px}
+.role{background:var(--panel);font-size:14px;min-height:36px;padding:6px 12px;user-select:none;-webkit-user-select:none;touch-action:none}
+.res{display:grid;gap:6px;width:100%;max-width:380px}
+.res div{display:flex;justify-content:space-between;background:var(--panel);border-radius:10px;padding:8px 12px}
+.quit{background:transparent;color:var(--dim);font-size:14px;min-height:36px;padding:4px 8px}
+</style>
+<div id="app"><div class="cover"><h1>Mole in the Mine</h1><p>Loading the mine…</p></div></div>
+<script>
+{
+const KEY='mole-mine-v1',COLS=13,ROWS=9,START=[2,4],GOALS=[[10,2],[10,4],[10,6]];
+const D=[[0,-1],[1,0],[0,1],[-1,0]];
+const TOOLN={pick:'pickaxe',lamp:'lantern',cart:'cart'};
+const SABS=[0,0,0,1,1,2,2,3,3,3,4],MINERS=[0,0,0,3,4,4,5,5,6,7,7];
+const app=document.getElementById('app');
+let S=null,quitArm=false;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const edges=s=>['N','E','S','W'].map(x=>s.includes(x));
+const rot=e=>[e[2],e[3],e[0],e[1]];
+const K=(c,r)=>c+','+r;
+const handSize=n=>n<=5?6:n<=7?5:4;
+const nm=p=>esc(S.names[p]);
+const ICON={
+ pick:'<svg class="ic" viewBox="0 0 24 24"><path d="M3 9c5-6 13-6 18 0"/><path d="M12 5v16"/></svg>',
+ lamp:'<svg class="ic" viewBox="0 0 24 24"><path d="M9 3h6M10 3v3h4V3M7 8h10l-1.5 12h-7z"/><path d="M12 11v5"/></svg>',
+ cart:'<svg class="ic" viewBox="0 0 24 24"><path d="M2 7h20l-3 9H5z"/><circle cx="8" cy="19.5" r="1.8"/><circle cx="16" cy="19.5" r="1.8"/></svg>',
+ map:'<svg class="ic" viewBox="0 0 24 24" style="width:24px;height:24px"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+ rock:'<svg class="ic" viewBox="0 0 24 24" style="width:24px;height:24px"><path d="M3 20l4-8 4 3 3-7 7 12z"/></svg>'
+};
+
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function buildDeck(){
+ const d=[];let id=0;
+ [['NESW',5],['NES',5],['ESW',5],['NS',4],['EW',3],['ES',4],['SW',5]].forEach(([s,n])=>{for(let i=0;i<n;i++)d.push({id:id++,t:'path',e:edges(s),dead:false})});
+ ['NESW','NES','ESW','NS','EW','ES','SW','N','E'].forEach(s=>d.push({id:id++,t:'path',e:edges(s),dead:true}));
+ ['pick','lamp','cart'].forEach(tl=>{for(let i=0;i<3;i++)d.push({id:id++,t:'break',tools:[tl]});for(let i=0;i<2;i++)d.push({id:id++,t:'fix',tools:[tl]})});
+ [['pick','lamp'],['pick','cart'],['lamp','cart']].forEach(tl=>d.push({id:id++,t:'fix',tools:tl}));
+ for(let i=0;i<6;i++)d.push({id:id++,t:'map'});
+ for(let i=0;i<3;i++)d.push({id:id++,t:'rock'});
+ return shuffle(d);
+}
+const goldPool=()=>shuffle([...Array(16).fill(1),...Array(8).fill(2),...Array(4).fill(3)]);
+
+function newGame(names){
+ S={phase:'reveal',names,scores:names.map(()=>0),round:0,gold:goldPool()};
+ startRound(0);
+}
+function startRound(first){
+ const n=S.names.length;
+ S.round++;
+ S.roles=shuffle([...Array(SABS[n]).fill('sab'),...Array(MINERS[n]).fill('miner')]).slice(0,n);
+ S.deck=buildDeck();
+ S.hands=S.names.map(()=>S.deck.splice(0,handSize(n)));
+ S.broken=S.names.map(()=>({pick:false,lamp:false,cart:false}));
+ S.board={};
+ S.board[K(...START)]={kind:'start',e:[true,true,true,true],dead:false};
+ const g=shuffle(['gold','stoneA','stoneB']);
+ GOALS.forEach(([c,r],i)=>S.board[K(c,r)]={kind:'goal',goal:g[i],revealed:false,e:[true,true,true,true],dead:false});
+ S.known=S.names.map(()=>({}));
+ Object.assign(S,{cur:first,phase:'reveal',ri:0,shown:false,sel:null,rot:false,acted:false,peek:null,result:null,log:['Round '+S.round+' begins.']});
+ save();render();
+}
+
+function reach(){
+ const seen=new Set([K(...START)]),q=[START];
+ while(q.length){
+  const [c,r]=q.shift(),x=S.board[K(c,r)];
+  if(x.dead)continue;
+  for(let i=0;i<4;i++){
+   if(!x.e[i])continue;
+   const nc=c+D[i][0],nr=r+D[i][1],nk=K(nc,nr),y=S.board[nk];
+   if(!y||seen.has(nk)||(y.kind==='goal'&&!y.revealed)||!y.e[(i+2)%4])continue;
+   seen.add(nk);q.push([nc,nr]);
+  }
+ }
+ return seen;
+}
+function canPlace(e,c,r,R){
+ if(c<0||r<0||c>=COLS||r>=ROWS||S.board[K(c,r)])return false;
+ let link=false;
+ for(let i=0;i<4;i++){
+  const nk=K(c+D[i][0],r+D[i][1]),y=S.board[nk];
+  if(!y||(y.kind==='goal'&&!y.revealed))continue;
+  if(e[i]!==y.e[(i+2)%4])return false;
+  if(e[i]&&!y.dead&&R.has(nk))link=true;
+ }
+ return link;
+}
+function revealGoals(){
+ let found=false,ch=true;
+ while(ch){
+  ch=false;const R=reach();
+  GOALS.forEach(([c,r])=>{
+   const g=S.board[K(c,r)];if(g.revealed)return;
+   for(let i=0;i<4;i++){
+    const nk=K(c+D[i][0],r+D[i][1]),y=S.board[nk];
+    if(y&&R.has(nk)&&!y.dead&&y.e[(i+2)%4]){
+     g.revealed=true;
+     if(g.goal==='gold'){found=true}
+     else{let e=edges(g.goal==='stoneA'?'NW':'SW');if(!e[i])e=rot(e);g.e=e}
+     S.log.unshift(g.goal==='gold'?'The tunnel broke through to GOLD!':'A goal card was revealed: just stone.');
+     ch=true;break;
+    }
+   }
+  });
+ }
+ return found;
+}
+const anyBroken=p=>Object.values(S.broken[p]).some(Boolean);
+const selCard=()=>S.sel==null?null:S.hands[S.cur][S.sel];
+
+function targets(){
+ const c=selCard(),t=new Set();
+ if(!c||S.acted)return t;
+ if(c.t==='path'&&!anyBroken(S.cur)){
+  const R=reach(),e=S.rot?rot(c.e):c.e;
+  for(let r=0;r<ROWS;r++)for(let q=0;q<COLS;q++)if(canPlace(e,q,r,R))t.add(K(q,r));
+ }else if(c.t==='rock'){
+  for(const k in S.board)if(S.board[k].kind==='path')t.add(k);
+ }else if(c.t==='map'){
+  GOALS.forEach(([q,r])=>{if(!S.board[K(q,r)].revealed)t.add(K(q,r))});
+ }
+ return t;
+}
+
+function finishAction(win){
+ const h=S.hands[S.cur];
+ h.splice(S.sel,1);
+ if(S.deck.length)h.push(S.deck.shift());
+ S.sel=null;S.rot=false;S.acted=true;
+ if(win){endRound('miners');return}
+ save();render();
+}
+function tapCell(k){
+ const c=selCard();if(!c||S.acted)return;
+ if(!targets().has(k))return;
+ const [q,r]=k.split(',').map(Number);
+ if(c.t==='path'){
+  S.board[k]={kind:'path',e:S.rot?rot(c.e):c.e.slice(),dead:c.dead};
+  S.log.unshift(nm(S.cur)+' dug a '+(c.dead?'tunnel (a dead end!)':'tunnel')+'.');
+  finishAction(revealGoals());
+ }else if(c.t==='rock'){
+  delete S.board[k];
+  S.log.unshift(nm(S.cur)+' caused a rockfall.');
+  finishAction(false);
+ }else if(c.t==='map'){
+  const gi=GOALS.findIndex(([a,b])=>a===q&&b===r),g=S.board[k].goal==='gold'?'gold':'stone';
+  S.known[S.cur][gi]=g;S.peek={gi,g};
+  S.log.unshift(nm(S.cur)+' secretly looked at a goal card.');
+  finishAction(false);
+ }
+}
+function useOn(p,tool){
+ const c=selCard();if(!c||S.acted)return;
+ if(c.t==='break'){S.broken[p][tool]=true;S.log.unshift(nm(S.cur)+' broke '+(p===S.cur?'their own':nm(p)+'’s')+' '+TOOLN[tool]+'.')}
+ else{S.broken[p][tool]=false;S.log.unshift(nm(S.cur)+' fixed '+(p===S.cur?'their own':nm(p)+'’s')+' '+TOOLN[tool]+'.')}
+ finishAction(false);
+}
+function endTurn(){
+ const n=S.names.length;
+ S.peek=null;S.acted=false;S.sel=null;S.rot=false;
+ for(let s=1;s<=n;s++){const p=(S.cur+s)%n;if(S.hands[p].length){S.cur=p;S.phase='pass';save();render();return}}
+ endRound('sabs');
+}
+function endRound(w){
+ const n=S.names.length,res=S.names.map(()=>0);
+ if(w==='miners'){
+  if(S.gold.length<n)S.gold=S.gold.concat(goldPool());
+  const cards=S.gold.splice(0,n).sort((a,b)=>b-a),order=[];
+  for(let s=0;s<n;s++){const p=(S.cur+s)%n;if(S.roles[p]==='miner')order.push(p)}
+  cards.forEach((v,i)=>res[order[i%order.length]]+=v);
+ }else{
+  const sabs=S.roles.map((r,i)=>r==='sab'?i:-1).filter(i=>i>=0),v=sabs.length===1?4:sabs.length<=3?3:2;
+  sabs.forEach(p=>res[p]+=v);
+ }
+ res.forEach((v,i)=>S.scores[i]+=v);
+ GOALS.forEach(([c,r])=>{const g=S.board[K(c,r)];if(!g.revealed){g.revealed=true;if(g.goal!=='gold')g.e=edges('NW')}});
+ S.result={w,res,finder:S.cur};S.phase='roundEnd';S.sel=null;
+ save();render();
+}
+
+function tile(x,note){
+ if(x.kind==='goal'&&!x.revealed){
+  const dot=note?`<circle cx="31" cy="9" r="5" fill="${note==='gold'?'#f2b631':'#8a837b'}"/>`:'';
+  return `<svg viewBox="0 0 40 40"><rect x="1.5" y="1.5" width="37" height="37" rx="5" fill="#24485a" stroke="#8fc3d8" stroke-width="1.5"/><text x="20" y="28" text-anchor="middle" font-size="21" font-family="Rye,serif" fill="#d8f0fa">?</text>${dot}</svg>`;
+ }
+ const W=14,a=13;
+ let bg='#5a4636',tun='#e7c58c';
+ if(x.kind==='start'){bg='#36553a';tun='#e7c58c'}
+ if(x.kind==='goal'){if(x.goal==='gold'){bg='#7a5410';tun='#f2b631'}else{bg='#47423d';tun='#9c958c'}}
+ let s=`<svg viewBox="0 0 40 40"><rect width="40" height="40" rx="4" fill="${bg}"/>`;
+ const full=[[a,0,W,20],[20,a,20,W],[a,20,W,20],[0,a,20,W]],stub=[[a,0,W,11],[29,a,11,W],[a,29,W,11],[0,a,11,W]];
+ x.e.forEach((o,i)=>{if(o){const [px,py,w,h]=(x.dead?stub:full)[i];s+=`<rect x="${px}" y="${py}" width="${w}" height="${h}" fill="${tun}"/>`}});
+ if(x.dead)s+='<circle cx="20" cy="20" r="7" fill="#2a1f18"/>';
+ else s+=`<rect x="${a}" y="${a}" width="${W}" height="${W}" fill="${tun}"/>`;
+ if(x.kind==='start')s+='<circle cx="20" cy="20" r="5" fill="none" stroke="#36553a" stroke-width="2.5"/>';
+ if(x.kind==='goal'&&x.goal==='gold')s+='<path d="M14 25l3-8h6l3 8z" fill="#fff3c4" stroke="#7a5410" stroke-width="1.2"/>';
+ if(x.kind==='goal'&&x.goal!=='gold')s+='<circle cx="20" cy="20" r="6" fill="#6b645d"/>';
+ return s+'</svg>';
+}
+function cardHTML(c,i){
+ const on=S.sel===i?' sel':'';
+ if(c.t==='path'){
+  const e=(S.sel===i&&S.rot)?rot(c.e):c.e;
+  return `<button class="card${on}" data-card="${i}" aria-label="${c.dead?'Dead-end':'Tunnel'} card">${tile({kind:'path',e,dead:c.dead}).replace('<svg','<svg class="t"')}</button>`;
+ }
+ const tools=c.tools?`<span class="tl">${c.tools.map(t=>`<span class="${c.t==='break'?'slash':''}">${ICON[t]}</span>`).join('')}</span>`:'';
+ const lab={break:'Break',fix:'Fix',map:'Map',rock:'Rockfall'}[c.t];
+ return `<button class="card c-${c.t}${on}" data-card="${i}">${tools||ICON[c.t]}<span>${lab}</span></button>`;
+}
+function playersHTML(){
+ return `<div class="players">${S.names.map((n,p)=>`<div class="pl${p===S.cur&&S.phase==='turn'?' on':''}">${esc(n)} <b>${S.scores[p]}g</b>${['pick','lamp','cart'].filter(t=>S.broken[p][t]).map(t=>`<span class="bad slash">${ICON[t]}</span>`).join('')}</div>`).join('')}</div>`;
+}
+function boardHTML(tg,note){
+ let h='<div class="board">';
+ for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++){
+  const k=K(c,r),x=S.board[k],gi=GOALS.findIndex(([a,b])=>a===c&&b===r);
+  const cls=tg.has(k)?(x?' okx':' ok'):'';
+  h+=`<button class="cell${cls}" data-cell="${k}" aria-label="square ${c},${r}">${x?tile(x,note&&gi>=0?note[gi]:null):''}</button>`;
+ }
+ return h+'</div>';
+}
+
+function render(){
+ const P=S.phase;
+ if(P==='setup'){
+  app.innerHTML=`<div class="cover"><h1>Mole in the Mine</h1><p>Dig to the gold, but one of you is secretly a mole. Pass one phone around.</p>
+  <div class="setup">${S.names.map((n,i)=>`<div class="row"><input id="name${i}" data-name="${i}" value="${esc(n)}" maxlength="14" aria-label="Player ${i+1} name">${S.names.length>3?`<button data-rm="${i}" aria-label="Remove player">✕</button>`:''}</div>`).join('')}
+  ${S.names.length<10?'<button data-act="add">Add player</button>':''}
+  <button class="go big" data-act="start">Start game</button></div>
+  <details><summary>How to play</summary><ul>
+  <li>Everyone secretly gets a role: Miner or Mole. With 3–4 players there may be one mole… or none.</li>
+  <li>On your turn, play one card or discard one, then draw.</li>
+  <li><b>Tunnels</b> must link to the start and match every neighbour's edges. Rotate flips them.</li>
+  <li><b>Break</b> someone's pickaxe, lantern or cart: while any tool is broken they can't dig. <b>Fix</b> repairs one.</li>
+  <li><b>Map</b> lets you secretly peek at a goal card. <b>Rockfall</b> removes a tunnel.</li>
+  <li>Reach the gold: miners share nuggets. Cards run out first: the mole(s) win the gold.</li>
+  <li>Three rounds, new roles each time. Most gold wins.</li></ul></details></div>`;
+  return;
+ }
+ if(P==='reveal'){
+  const p=S.ri;
+  if(!S.shown){app.innerHTML=`<div class="cover"><h2>Round ${S.round}</h2><p>Pass the phone to</p><h1>${nm(p)}</h1><p>Nobody else look!</p><button class="go big" data-act="showrole">I'm ${nm(p)}, show my role</button></div>`;return}
+  const sab=S.roles[p]==='sab';
+  app.innerHTML=`<div class="cover"><p>${nm(p)}, you are…</p><div class="rolecard ${sab?'sab':'miner'}">${sab?'The Mole':'A Miner'}<small>${sab?'Quietly stop the tunnel reaching the gold. Don’t get caught.':'Dig a tunnel to the gold with the other miners. Watch out for the mole.'}</small></div><button class="go big" data-act="hiderole">Hide and pass on</button></div>`;
+  return;
+ }
+ if(P==='pass'){
+  app.innerHTML=`<div class="cover"><p>Round ${S.round} of 3 · ${S.deck.length} cards left in the deck</p><p>Pass the phone to</p><h1>${nm(S.cur)}</h1><button class="go big" data-act="begin">I'm ${nm(S.cur)}, start my turn</button></div>`;
+  return;
+ }
+ if(P==='turn'){
+  const tg=targets(),c=selCard();let msg='Pick a card from your hand.',warn=false;
+  if(S.acted)msg='Done. Tap <b>End turn</b> and pass the phone on.';
+  else if(c){
+   if(c.t==='path'){if(anyBroken(S.cur)){msg='A tool of yours is broken, so you can’t dig. Discard this or play another card.';warn=true}else msg=tg.size?'Tap a glowing square to dig here. Rotate flips the card.':'No legal spot. Try Rotate, or discard it.';}
+   else if(c.t==='rock')msg=tg.size?'Tap a tunnel to collapse it.':'No tunnels to collapse yet.';
+   else if(c.t==='map')msg='Tap a ? goal card to secretly look at it.';
+   else msg=c.t==='break'?'Choose whose tool to break.':'Choose whose tool to fix.';
+  }
+  let ctrl='';
+  if(!S.acted&&c){
+   if(c.t==='break'||c.t==='fix'){
+    const opts=[];
+    S.names.forEach((_,p)=>c.tools.forEach(t=>{
+     if(c.t==='break'&&p!==S.cur&&!S.broken[p][t])opts.push([p,t]);
+     if(c.t==='fix'&&S.broken[p][t])opts.push([p,t]);
+    }));
+    ctrl+=opts.map(([p,t])=>`<button data-use="${p}|${t}">${c.t==='break'?'Break':'Fix'} ${p===S.cur?'my':nm(p)+'’s'} ${TOOLN[t]}</button>`).join('')||'<span class="msg">Nobody to use this on. Discard it.</span>';
+   }
+   if(c.t==='path')ctrl+='<button data-act="rot">Rotate</button>';
+   ctrl+='<button data-act="discard">Discard this card</button>';
+  }
+  if(S.acted)ctrl='<button class="go big" data-act="end">End turn</button>';
+  const peek=S.peek?`<div class="peekbox">Secret: that goal card is ${S.peek.g==='gold'?'<span style="color:var(--gold)">the GOLD</span>':'just stone'}. It’s marked on the board for you only.</div>`:'';
+  app.innerHTML=`<div class="top"><h2>${nm(S.cur)}’s turn</h2><button class="role" id="rolebtn">Hold: my role</button></div>
+  <div class="top"><span>Round ${S.round} of 3 · Deck ${S.deck.length}</span><button class="quit" data-act="quit">${quitArm?'Tap again to quit':'Quit game'}</button></div>
+  ${playersHTML()}${boardHTML(tg,S.known[S.cur])}
+  <div class="msg${warn?' warn':''}">${msg}</div>${peek}
+  <div class="hand">${S.hands[S.cur].map(cardHTML).join('')}</div>
+  <div class="ctrl">${ctrl}</div>
+  <div class="log">${S.log.slice(0,4).map(l=>`<div>${l}</div>`).join('')}</div>`;
+  const rb=document.getElementById('rolebtn'),txt=rb.textContent;
+  const show=e=>{e.preventDefault();rb.textContent=S.roles[S.cur]==='sab'?'You are the Mole':'You are a Miner';rb.style.background=S.roles[S.cur]==='sab'?'#6e2219':'#7a5410'};
+  const hide=()=>{rb.textContent=txt;rb.style.background=''};
+  rb.addEventListener('pointerdown',show);['pointerup','pointerleave','pointercancel'].forEach(x=>rb.addEventListener(x,hide));
+  rb.addEventListener('contextmenu',e=>e.preventDefault());
+  return;
+ }
+ if(P==='roundEnd'){
+  const R=S.result,last=S.round>=3;
+  app.innerHTML=`<div class="cover" style="min-height:0;padding-top:8px"><h1>${R.w==='miners'?'Gold found!':'The mole wins'}</h1>
+  <p>${R.w==='miners'?nm(R.finder)+' broke through to the gold.':'The cards ran out before anyone reached the gold.'}</p>
+  ${boardHTML(new Set(),null)}
+  <div class="res">${S.names.map((n,p)=>`<div><span>${esc(n)} · ${S.roles[p]==='sab'?'<b class="bad">Mole</b>':'Miner'}</span><span>+${R.res[p]} → <b style="color:var(--gold)">${S.scores[p]}g</b></span></div>`).join('')}</div>
+  <button class="go big" data-act="next">${last?'Final results':'Start round '+(S.round+1)}</button></div>`;
+  return;
+ }
+ if(P==='gameEnd'){
+  const order=S.names.map((n,p)=>[n,S.scores[p]]).sort((a,b)=>b[1]-a[1]),top=order[0][1];
+  const champs=order.filter(o=>o[1]===top).map(o=>esc(o[0])).join(' & ');
+  app.innerHTML=`<div class="cover"><p>After three rounds</p><h1>${champs} ${order.filter(o=>o[1]===top).length>1?'tie':'wins'}!</h1>
+  <div class="res">${order.map(([n,s])=>`<div><span>${esc(n)}</span><b style="color:var(--gold)">${s}g</b></div>`).join('')}</div>
+  <button class="go big" data-act="again">Play again</button><button data-act="setup">Change players</button></div>`;
+ }
+}
+
+app.addEventListener('input',e=>{const i=e.target.dataset.name;if(i!=null){S.names[+i]=e.target.value;save()}});
+app.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;
+ const a=b.dataset.act;
+ if(a!=='quit')quitArm=false;
+ if(b.dataset.card!=null&&!S.acted){const i=+b.dataset.card;if(S.sel===i)return;S.sel=i;S.rot=false;render();return}
+ if(b.dataset.cell){tapCell(b.dataset.cell);return}
+ if(b.dataset.use){const [p,t]=b.dataset.use.split('|');useOn(+p,t);return}
+ if(b.dataset.rm!=null){S.names.splice(+b.dataset.rm,1);save();render();return}
+ switch(a){
+  case 'add':S.names.push('Player '+(S.names.length+1));save();render();break;
+  case 'start':{const names=S.names.map((n,i)=>n.trim()||'Player '+(i+1));newGame(names);break}
+  case 'showrole':S.shown=true;render();break;
+  case 'hiderole':S.shown=false;S.ri++;if(S.ri>=S.names.length)S.phase='pass';save();render();break;
+  case 'begin':S.phase='turn';S.sel=null;S.acted=false;S.peek=null;save();render();break;
+  case 'rot':S.rot=!S.rot;render();break;
+  case 'discard':if(selCard()){S.log.unshift(nm(S.cur)+' discarded a card.');finishAction(false)}break;
+  case 'end':endTurn();break;
+  case 'next':if(S.round>=3){S.phase='gameEnd';save();render()}else startRound((S.result.finder+1)%S.names.length);break;
+  case 'again':newGame(S.names.slice());break;
+  case 'setup':S={phase:'setup',names:S.names.slice()};save();render();break;
+  case 'quit':if(quitArm){quitArm=false;S={phase:'setup',names:S.names.slice()};save();render()}else{quitArm=true;render()}break;
+ }
+});
+
+function start(d){
+ if(d&&d.S)S=d.S;
+ else{try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.phase)S=s}catch(e){}}
+ if(!S)S={phase:'setup',names:['Tom','Bea','Ben']};
+ if(S.phase==='reveal'&&S.shown)S.shown=false;
+ window.claude?.hot?.snapshot(()=>({S}));
+ render();
+}
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+<script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
+</body>
+</html>
