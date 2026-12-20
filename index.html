@@ -121,7 +121,7 @@ body.short #app{gap:8px}
  box-shadow:inset 0 0 0 1px #ffffff0a,inset 0 16px 40px #0008}
 .board{display:grid;grid-template-columns:repeat(5,var(--cw));grid-template-rows:repeat(9,calc(var(--cw)/1.4));gap:2px;touch-action:manipulation}
 .cell{position:relative;border-radius:6px;display:block}
-.cell:empty{box-shadow:inset 0 0 0 1px #ffffff0d}
+.cell:empty{box-shadow:inset 0 0 0 1px #ffffff26;background:#ffffff06}
 .cell svg{display:block;width:100%;height:100%;filter:drop-shadow(0 2px 3px #000a)}
 .cell.ok{outline:1.5px dashed var(--gold);outline-offset:-1.5px}
 .cell .ghost{display:block;width:100%;height:100%;animation:breathe 1.6s ease-in-out infinite}
@@ -142,7 +142,7 @@ body.short .status{display:none}
 .card{height:50px;display:flex;align-items:flex-end;transition:opacity .2s,filter .2s}
 .card svg{display:block;width:100%;aspect-ratio:56/40;border-radius:6px;box-shadow:0 4px 10px #0007;transform:translateY(var(--ty,0)) scale(var(--sc,1)) rotate(var(--rt,0deg));transition:transform .3s cubic-bezier(.3,1.4,.5,1)}
 .card.sel{--ty:-8px;--sc:1.06}.card.sel svg{outline:2px solid var(--gold);outline-offset:2px}
-.card.flip{--rt:180deg}
+.card.turned{--rt:180deg}
 .hand.has .card:not(.sel){opacity:.55;filter:saturate(.7)}
 .hand.done .card{opacity:.4;pointer-events:none}
 .card.new svg{animation:draw .3s ease-out}
@@ -400,11 +400,11 @@ function tile(x,note){
  const wrap=(fr,inner,over)=>`<svg viewBox="0 0 56 40"><rect width="56" height="40" rx="4" fill="${fr}"/><g transform="translate(56 0) rotate(90)">${inner}</g>${over}</svg>`;
  if(x.kind==='goal'&&!x.revealed){
   const dot=note?`<circle cx="48" cy="8.5" r="4.5" fill="${note==='gold'?'#f5b83d':'#9a938b'}" stroke="#efe2c4" stroke-width="1.4"/>`:'';
-  return wrap('#4a3d31','<rect x="2" y="2" width="36" height="52" rx="3" fill="#1f3d52"/><rect x="2" y="2" width="36" height="52" rx="3" fill="url(#bk)"/>',
+  return wrap('#efe2c4','<rect x="2" y="2" width="36" height="52" rx="3" fill="#1f3d52"/><rect x="2" y="2" width="36" height="52" rx="3" fill="url(#bk)"/>',
    `<circle cx="28" cy="20" r="9" fill="#c9952a" stroke="#efe2c4" stroke-width="1.2"/><text x="28" y="24.6" text-anchor="middle" font-size="13" font-weight="800" font-family="Outfit,sans-serif" fill="#3a2617">?</text>${dot}`);
  }
  const gold=x.kind==='goal'&&x.goal==='gold',coal=x.kind==='goal'&&!gold;
- const fr=x.kind==='start'?'#e9c46a':gold?'#f5b83d':'#4a3d31';
+ const fr=x.kind==='start'?'#e9c46a':gold?'#f5b83d':'#efe2c4';
  let g=`<rect x="2" y="2" width="36" height="52" rx="3" fill="${coal?'#3a3631':cardBg(x.p)}"/>`;
  const T='#f1e2c2';
  const full=[[14,0,12,28],[20,22,20,12],[14,28,12,28],[0,22,20,12]],stub=[[14,0,12,10],[30,22,10,12],[14,46,12,10],[0,22,10,12]];
@@ -423,7 +423,7 @@ const AC={break:'#a8372a',fix:'#2f7d48',map:'#2f6f93',rock:'#6a645e'};
 const LAB={break:'Break',fix:'Fix',map:'Map',rock:'Rockfall'};
 function actionSVG(c){
  const ic=(k,x,y,w)=>ICON[k].replace('<svg class="ic"',`<svg fill="currentColor" x="${x}" y="${y}" width="${w}" height="${w}"`);
- let s=`<svg viewBox="0 0 56 40" style="color:#f8ecd8"><rect width="56" height="40" rx="4" fill="#4a3d31"/><rect x="2" y="2" width="52" height="36" rx="3" fill="${AC[c.t]}"/>`;
+ let s=`<svg viewBox="0 0 56 40" style="color:#f8ecd8"><rect width="56" height="40" rx="4" fill="#efe2c4"/><rect x="2" y="2" width="52" height="36" rx="3" fill="${AC[c.t]}"/>`;
  if(c.tools){
   s+=c.tools.length===1?ic(c.tools[0],15,7,26):ic(c.tools[0],7,10,20)+ic(c.tools[1],29,10,20);
   if(c.t==='break')s+='<path d="M12 33L44 7" stroke="#efe2c4" stroke-width="5.5" stroke-linecap="round"/><path d="M12 33L44 7" stroke="#ef5a44" stroke-width="3.2" stroke-linecap="round"/>';
@@ -516,7 +516,7 @@ function render(){
  else if(P==='turn'){
   const tg=targets(),pt=playerTargets(),c=selCard(),[msg,warn]=statusMsg(tg,pt,c);
   const hs=handSize(S.names.length),hand=S.hands[S.cur],canDig=c&&c.t==='path'&&!anyBroken(S.cur);
-  const slots=hand.map((cd,i)=>`<button class="card${S.sel===i?' sel':''}${S.sel===i&&S.rot?' flip':''}${fx.drawn===cd.id?' new':''}" data-card="${i}" aria-label="${cd.t==='path'?(cd.dead?'Dead end':'Tunnel'):LAB[cd.t]} card">${cd.t==='path'?tile({kind:'path',e:cd.e,dead:cd.dead,p:S.cur}):actionSVG(cd)}</button>`);
+  const slots=hand.map((cd,i)=>`<button class="card${S.sel===i?' sel':''}${S.sel===i&&S.rot?' turned':''}${fx.drawn===cd.id?' new':''}" data-card="${i}" aria-label="${cd.t==='path'?(cd.dead?'Dead end':'Tunnel'):LAB[cd.t]} card">${cd.t==='path'?tile({kind:'path',e:cd.e,dead:cd.dead,p:S.cur}):actionSVG(cd)}</button>`);
   for(let i=hand.length;i<hs;i++)slots.push('<div class="slot"></div>');
   h=`<div class="topbar"><button class="ib" data-act="menu" aria-label="Menu">${UI.menu}</button><div class="ttl"><b>${nm(S.cur)}’s turn</b><span class="${short&&warn?'warn':''}">${short?msg:`Round ${S.round} of 3 · ${S.deck.length} cards left`}</span></div><button class="ib" id="rolebtn" aria-label="Hold to see your role">${UI.eye}</button></div>
   ${playersHTML(pt)}
@@ -574,7 +574,7 @@ app.addEventListener('click',e=>{
   case 'showrole':S.shown=true;fx.flip=true;render();break;
   case 'hiderole':S.shown=false;S.ri++;if(S.ri>=S.names.length)S.phase='pass';save();render();break;
   case 'begin':S.phase='turn';S.sel=null;S.acted=false;save();render();break;
-  case 'rot':{S.rot=S.rot?0:1;render();const el=document.querySelector('.card.sel');if(el){el.classList.toggle('flip');void el.offsetWidth;el.classList.toggle('flip')}break}
+  case 'rot':{S.rot=S.rot?0:1;render();const el=document.querySelector('.card.sel');if(el){el.classList.toggle('turned');void el.offsetWidth;el.classList.toggle('turned')}break}
   case 'discard':if(selCard()){log(S.cur,'discarded a card.');finishAction(null)}break;
   case 'end':endTurn();break;
   case 'next':if(S.round>=3){S.phase='gameEnd';fx.confetti=true;save();render()}else startRound(((S.first|0)+1)%S.names.length);break;
