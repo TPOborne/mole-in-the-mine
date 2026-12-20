@@ -63,23 +63,23 @@ button:focus-visible,input:focus-visible{outline:2.5px solid var(--gold);outline
 .ib svg{width:22px;height:22px}
 .ttl{text-align:center;line-height:1.15}.ttl b{display:block;font-size:20px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ttl span{font-size:13px;color:var(--mute)}
 .players{display:grid;gap:8px;flex:none}
-.pt{background:var(--s1);box-shadow:inset 0 0 0 1.5px var(--line);border-radius:var(--r);padding:8px 10px;display:grid;gap:6px;text-align:left;transition:box-shadow .2s,transform .2s}
+.pt{background:var(--s1);box-shadow:inset 0 0 0 1.5px var(--line);border-radius:var(--r);padding:7px 10px;display:grid;gap:5px;text-align:left;transition:box-shadow .2s,transform .2s}
 .pt.cur{box-shadow:inset 0 0 0 2px var(--gold)}
 .pt.tg{box-shadow:inset 0 0 0 2px var(--green),0 0 0 4px #43b67233;animation:bob 1s ease-in-out infinite alternate}
 .pt.tg.bk{box-shadow:inset 0 0 0 2px var(--red),0 0 0 4px #ef5a4433}
 @keyframes bob{to{transform:translateY(-2px)}}
 .pt .n{display:flex;gap:8px;align-items:center;font-weight:600;font-size:15px}.pt .n span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pt .m{display:flex;justify-content:space-between;align-items:center;font-size:14px;color:var(--mute)}
+.pt .m{display:flex;justify-content:flex-start;align-items:center;font-size:14px;color:var(--mute)}
 .gold{display:flex;align-items:center;gap:4px;color:var(--gold);font-weight:600}
 .gold svg{width:14px;height:14px}
 .tools{display:flex;gap:4px}.tools span{width:20px;height:20px;border-radius:6px;display:grid;place-items:center;background:#ffffff0d;color:#ffffff4d}
 .tools span.x{background:#ef5a4426;color:var(--red)}
 .tools svg{width:14px;height:14px;fill:currentColor}
-.felt{flex:1;min-height:0;border-radius:20px;background:radial-gradient(ellipse at 50% 45%,#2c5140,#163024 75%);box-shadow:inset 0 0 0 1px #ffffff12,inset 0 12px 30px #0007;display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;gap:10px;padding:10px 0;overflow:hidden}
+.felt{flex:1;min-height:0;border-radius:20px;background:radial-gradient(ellipse at 50% 45%,#2c5140,#163024 75%);box-shadow:inset 0 0 0 1px #ffffff12,inset 0 12px 30px #0007;display:grid;place-items:center;container-type:size;overflow:hidden}
 .piles{display:flex;gap:28px;align-items:flex-end}.pile{display:grid;justify-items:center;gap:6px;font-size:12px;color:#cfe3d6}.pile b{font-weight:600;color:#fff}.pile svg{width:46px;height:64px;filter:drop-shadow(0 4px 6px #0007)}.pile .emp{width:46px;height:64px;border-radius:5px;box-shadow:inset 0 0 0 1.5px #ffffff26}
 @media (max-height:830px){.piles{gap:8px}.pile svg,.pile .emp{display:none}.pile{background:#00000040;border-radius:999px;padding:5px 12px}}
 .feed{max-width:calc(100% - 24px);flex:none;background:#00000055;border-radius:999px;padding:6px 14px;font-size:13px;color:#e8ddd0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.board{--cw:calc((min(100vw,480px) - 48px)/9);display:grid;grid-template-columns:repeat(9,var(--cw));grid-template-rows:repeat(5,calc(var(--cw)*1.4));gap:2px;touch-action:manipulation}
+.board{--ch:min(calc((100cqh - 36px)/9),calc((100cqw - 32px)/5*1.4));--cw:calc(var(--ch)/1.4);display:grid;grid-template-columns:repeat(5,var(--cw));grid-template-rows:repeat(9,var(--ch));gap:2px;touch-action:manipulation}
 .cell{position:relative;border-radius:5px;display:block}
 .cell:empty::before{content:"";position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#ffffff1c}
 .cell svg{display:block;width:100%;height:100%;filter:drop-shadow(0 2px 2px #0006)}
@@ -91,7 +91,8 @@ button:focus-visible,input:focus-visible{outline:2.5px solid var(--gold);outline
 .status.warn{color:#ffb7aa}.status.warn svg{color:var(--red)}
 .hand{flex:none;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;padding-top:4px}
 .card,.slot{aspect-ratio:40/56;border-radius:6px}
-.card{display:block;transition:transform .15s,box-shadow .15s;box-shadow:0 4px 10px #0007}
+.card{display:block;transition:transform .3s cubic-bezier(.3,1.4,.5,1),box-shadow .15s;box-shadow:0 4px 10px #0007}
+.card.flip{transform:rotate(180deg)}.card.sel.flip{transform:translateY(-6px) rotate(180deg)}
 .card svg{display:block;width:100%;height:100%}
 .card.sel{transform:translateY(-6px);box-shadow:0 0 0 2.5px var(--gold),0 12px 20px #0009}
 .card.dim{opacity:.4}
@@ -113,13 +114,12 @@ button:focus-visible,input:focus-visible{outline:2.5px solid var(--gold);outline
 .tag.m{background:#ef5a4426;color:#ff9c8c}
 .plus{color:var(--mute);width:34px;text-align:right}
 .tot{color:var(--gold);font-weight:700;width:44px;text-align:right}
-.mini{width:100%;border-radius:18px;padding:12px 0;background:radial-gradient(ellipse at 50% 45%,#2c5140,#163024 75%);display:flex;justify-content:center}
-.mini .board{--cw:calc((min(100vw,480px) - 64px)/9)}
+.mini{width:100%;height:min(40vh,340px);border-radius:18px;background:radial-gradient(ellipse at 50% 45%,#2c5140,#163024 75%);display:grid;place-items:center;container-type:size}
 </style>
 <div id="app"></div>
 <script>
 {
-const KEY='mole-mine-v3',COLS=9,ROWS=5,START=[0,2],GOALS=[[8,0],[8,2],[8,4]];
+const KEY='mole-mine-v4',COLS=5,ROWS=9,START=[2,8],GOALS=[[0,0],[2,0],[4,0]];
 const D=[[0,-1],[1,0],[0,1],[-1,0]];
 const TOOLN={pick:'pickaxe',lamp:'lantern',cart:'cart'};
 const SABS=[0,0,0,1,1,2,2,3,3,3,4],MINERS=[0,0,0,3,4,4,5,5,6,7,7];
@@ -167,7 +167,7 @@ function buildDeck(){
 }
 const goldPool=()=>shuffle([...Array(16).fill(1),...Array(8).fill(2),...Array(4).fill(3)]);
 
-function newGame(names){S={names,scores:names.map(()=>0),round:0,gold:goldPool()};startRound(0)}
+function newGame(names){S={names,scores:names.map(()=>0),round:0,gold:goldPool()};startRound(Math.floor(Math.random()*names.length))}
 function startRound(first){
  const n=S.names.length;
  S.round++;
@@ -181,7 +181,7 @@ function startRound(first){
  GOALS.forEach(([c,r],i)=>S.board[K(c,r)]={kind:'goal',goal:g[i],revealed:false,e:[true,true,true,true],dead:false});
  S.known=S.names.map(()=>({}));
  S.seen=S.names.map(()=>0);
- Object.assign(S,{cur:first,phase:'reveal',ri:0,shown:false,sel:null,rot:0,acted:false,result:null,disc:0,log:['Round '+S.round+' has started.']});
+ Object.assign(S,{first,cur:first,phase:'reveal',ri:0,shown:false,sel:null,rot:0,acted:false,result:null,disc:0,log:['Round '+S.round+' has started.']});
  save();render();
 }
 
@@ -237,7 +237,7 @@ function targets(){
  const c=selCard(),t=new Set();
  if(!c||S.acted)return t;
  if(c.t==='path'&&!anyBroken(S.cur)){
-  const R=reach(),e=rotN(c.e,S.rot);
+  const R=reach(),e=rotN(c.e,(S.rot|0)*2);
   for(let r=0;r<ROWS;r++)for(let q=0;q<COLS;q++)if(canPlace(e,q,r,R))t.add(K(q,r));
  }else if(c.t==='rock'){for(const k in S.board)if(S.board[k].kind==='path')t.add(k)}
  else if(c.t==='map'){GOALS.forEach(([q,r])=>{if(!S.board[K(q,r)].revealed)t.add(K(q,r))})}
@@ -267,7 +267,7 @@ function tapCell(k){
  const c=selCard();if(!c||S.acted||!targets().has(k))return;
  const [q,r]=k.split(',').map(Number);
  if(c.t==='path'){
-  S.board[k]={kind:'path',e:rotN(c.e,S.rot),dead:c.dead};
+  S.board[k]={kind:'path',e:rotN(c.e,(S.rot|0)*2),dead:c.dead};
   S.log.push(nm(S.cur)+(c.dead?' laid a dead end.':' dug a tunnel.'));
   finishAction(revealGoals());
  }else if(c.t==='rock'){
@@ -369,7 +369,7 @@ function boardHTML(tg,note){
 function playersHTML(pt){
  const n=S.names.length,cols=n<=4?n:Math.ceil(n/2);
  const brk=selCard()?.t==='break';
- return `<div class="players" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${S.names.map((_,p)=>`<button class="pt${p===S.cur?' cur':''}${pt[p]?' tg'+(brk?' bk':''):''}" data-p="${p}"><span class="n">${av(p)}<span>${nm(p)}</span></span><span class="m"><span class="gold">${UI.coin}${S.scores[p]}</span><span class="tools">${['pick','lamp','cart'].map(t=>`<span class="${S.broken[p][t]?'x':''}" title="${TOOLN[t]}">${ICON[t]}</span>`).join('')}</span></span></button>`).join('')}</div>`;
+ return `<div class="players" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${S.names.map((_,p)=>`<button class="pt${p===S.cur?' cur':''}${pt[p]?' tg'+(brk?' bk':''):''}" data-p="${p}"><span class="n">${av(p)}<span>${nm(p)}</span></span><span class="m"><span class="tools">${['pick','lamp','cart'].map(t=>`<span class="${S.broken[p][t]?'x':''}" title="${TOOLN[t]}">${ICON[t]}</span>`).join('')}</span></span></button>`).join('')}</div>`;
 }
 function sheetHTML(){
  if(!sheet)return '';
@@ -383,7 +383,7 @@ function sheetHTML(){
 const RULES=`<ul>
 <li>Everyone secretly gets a role: Miner or Mole. With 3–4 players there may be one mole, or none.</li>
 <li>On your turn, play one card or discard one. You draw automatically.</li>
-<li><b>Tunnels</b> must link back to the start and match every neighbour. Rotate turns a card a quarter turn.</li>
+<li><b>Tunnels</b> must link back to the start and match every neighbour. Rotate turns a card upside down. Cards are never placed sideways.</li>
 <li><b>Break</b> a player’s pickaxe, lantern or cart and they can’t dig until it’s fixed. <b>Fix</b> repairs one.</li>
 <li><b>Map</b> lets you secretly check a goal card. <b>Rockfall</b> removes a tunnel.</li>
 <li>Reach the gold and the miners share it. Hit coal or run out of cards and the mole wins.</li>
@@ -414,18 +414,18 @@ function render(){
   let msg='Choose a card from your hand.',warn=false;
   if(S.acted)msg='Turn done. Tap End turn, then pass the phone.';
   else if(c){
-   if(c.t==='path'){if(anyBroken(S.cur)){msg='One of your tools is broken, so you can’t dig.';warn=true}else msg=tg.size?'Tap a glowing spot to place it. Rotate to turn it.':'No spot fits. Try rotating, or discard it.';}
+   if(c.t==='path'){if(anyBroken(S.cur)){msg='One of your tools is broken, so you can’t dig.';warn=true}else msg=tg.size?'Tap a glowing spot to place it. Rotate flips it upside down.':'No spot fits. Try rotating, or discard it.';}
    else if(c.t==='rock')msg=tg.size?'Tap a tunnel card to collapse it.':'There are no tunnels to collapse yet.';
    else if(c.t==='map')msg='Tap a goal card to secretly check it.';
    else{const any=Object.keys(pt).length;msg=any?(c.t==='break'?'Tap a highlighted player to break their tool.':'Tap a highlighted player to fix their tool.'):'Nobody can be targeted with this. Discard it.';warn=!any}
   }
   const hs=handSize(S.names.length),hand=S.hands[S.cur];
-  const slots=hand.map((cd,i)=>`<button class="card${S.sel===i?' sel':''}${cd.t==='path'&&anyBroken(S.cur)&&!S.acted?' dim':''}" data-card="${i}" aria-label="${cd.t==='path'?(cd.dead?'Dead end':'Tunnel'):LAB[cd.t]} card">${cd.t==='path'?tile({kind:'path',e:S.sel===i?rotN(cd.e,S.rot):cd.e,dead:cd.dead}):actionSVG(cd)}</button>`);
+  const slots=hand.map((cd,i)=>`<button class="card${S.sel===i?' sel':''}${S.sel===i&&S.rot?' flip':''}${cd.t==='path'&&anyBroken(S.cur)&&!S.acted?' dim':''}" data-card="${i}" aria-label="${cd.t==='path'?(cd.dead?'Dead end':'Tunnel'):LAB[cd.t]} card">${cd.t==='path'?tile({kind:'path',e:cd.e,dead:cd.dead}):actionSVG(cd)}</button>`);
   for(let i=hand.length;i<hs;i++)slots.push('<div class="slot"></div>');
   const last=S.log[S.log.length-1];
-  h=`<div class="topbar"><button class="ib" data-act="menu" aria-label="Menu">${UI.menu}</button><div class="ttl"><b>${nm(S.cur)}’s turn</b><span>Round ${S.round} of 3</span></div><button class="ib" id="rolebtn" aria-label="Hold to see your role">${UI.eye}</button></div>
+  h=`<div class="topbar"><button class="ib" data-act="menu" aria-label="Menu">${UI.menu}</button><div class="ttl"><b>${nm(S.cur)}’s turn</b><span>Round ${S.round} of 3 · ${S.deck.length} cards left</span></div><button class="ib" id="rolebtn" aria-label="Hold to see your role">${UI.eye}</button></div>
   ${playersHTML(pt)}
-  <div class="felt"><div class="feed">${last||'&nbsp;'}</div>${boardHTML(tg,S.known[S.cur])}<div class="piles"><div class="pile">${S.deck.length?back(S.deck.length):'<div class="emp"></div>'}<span><b>${S.deck.length}</b> to draw</span></div><div class="pile">${S.disc?back(S.disc,1):'<div class="emp"></div>'}<span><b>${S.disc|0}</b> discarded</span></div></div></div>
+  <div class="felt">${boardHTML(tg,S.known[S.cur])}</div>
   <div class="status${warn?' warn':''}">${warn?UI.warn:UI.info}<span>${msg}</span></div>
   <div class="hand" style="grid-template-columns:repeat(${Math.max(hs,6)},minmax(0,1fr))">${slots.join('')}</div>
   ${S.acted?'<div class="actions one"><button class="btn go" data-act="end">End turn</button></div>':`<div class="actions"><button class="btn" data-act="rot" ${c&&c.t==='path'&&!anyBroken(S.cur)?'':'disabled'}>${UI.rot}Rotate</button><button class="btn" data-act="discard" ${c?'':'disabled'}>${UI.bin}Discard</button></div>`}`;
@@ -472,10 +472,10 @@ app.addEventListener('click',e=>{
   case 'showrole':S.shown=true;render();break;
   case 'hiderole':S.shown=false;S.ri++;if(S.ri>=S.names.length)S.phase='pass';save();render();break;
   case 'begin':S.phase='turn';S.sel=null;S.acted=false;save();render();break;
-  case 'rot':S.rot=((S.rot|0)+1)%4;render();break;
+  case 'rot':{S.rot=S.rot?0:1;render();const el=document.querySelector('.card.sel');if(el){el.classList.toggle('flip');void el.offsetWidth;el.classList.toggle('flip')}break}
   case 'discard':if(selCard()){S.discarding=true;S.log.push(nm(S.cur)+' discarded a card.');finishAction(null)}break;
   case 'end':endTurn();break;
-  case 'next':if(S.round>=3){S.phase='gameEnd';save();render()}else startRound((S.result.finder+1)%S.names.length);break;
+  case 'next':if(S.round>=3){S.phase='gameEnd';save();render()}else startRound(((S.first|0)+1)%S.names.length);break;
   case 'again':newGame(S.names.slice());break;
   case 'setup':S={phase:'setup',names:S.names.slice()};save();render();break;
   case 'menu':sheet={type:'menu'};render();break;
