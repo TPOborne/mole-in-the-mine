@@ -85,7 +85,8 @@ const SOUNDS = {
   fix: (c: BaseAudioContext, t: number) => { tone(c, t, 660, 0.16, 0.2, 'triangle'); tone(c, t + 0.09, 990, 0.26, 0.2, 'triangle'); },
   rocks: (c: BaseAudioContext, t: number) => { for (let i = 0; i < 6; i++) noise(c, t + i * 0.055, 420 - i * 45, 0.24, 0.55 - i * 0.06); },
   gold: (c: BaseAudioContext, t: number) => [523, 659, 784, 1047].forEach((hz, i) => tone(c, t + i * 0.09, hz, 0.5, 0.17, 'triangle')),
-  coal: (c: BaseAudioContext, t: number) => { tone(c, t, 196, 0.5, 0.3, 'triangle', 98); noise(c, t, 200, 0.35, 0.5); },
+  /** The Miners have lost the round. */
+  fail: (c: BaseAudioContext, t: number) => { tone(c, t, 196, 0.5, 0.3, 'triangle', 98); noise(c, t, 200, 0.35, 0.5); },
   turn: (c: BaseAudioContext, t: number) => { tone(c, t, 587, 0.22, 0.16); tone(c, t + 0.12, 880, 0.34, 0.16); },
   point: (c: BaseAudioContext, t: number) => tone(c, t, 240, 0.24, 0.2, 'triangle', 720),
 };
@@ -98,15 +99,18 @@ export function play(name: Sound) {
   else SOUNDS[name](ctx, ctx.currentTime + 0.005);
 }
 
-/** What the table hears as each event lands. */
-export function soundFor(e: GameEvent, me: number): Sound | null {
+/** What the table hears as `e` lands. `all` is every event that arrived with it. */
+export function soundFor(e: GameEvent, all: GameEvent[], me: number): Sound | null {
   switch (e.type) {
     case 'dig': return 'place';
     case 'discard': case 'draw': case 'undo': case 'map': return e.type;
     case 'use': return e.card;
     case 'rock': return 'rocks';
     case 'claim': return 'place';
-    case 'reveal': return e.kind;
+    // The first goal to turn over tells everyone how the round went. The others are just cards.
+    case 'reveal':
+      if (all.find((x) => x.type === 'reveal') !== e) return 'place';
+      return all.some((x) => x.type === 'roundEnd' && x.winner === 'miners') ? 'gold' : 'fail';
     case 'turn': return e.p === me ? 'turn' : null;
     default: return null;
   }

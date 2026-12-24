@@ -11,7 +11,7 @@ RATE = 48000
 # Sounds that play all the time are kept quieter than the big moments.
 SETTINGS = {
     'place': (55, -19), 'draw': (180, -24), 'discard': (150, -23), 'undo': (180, -24), 'map': (250, -24), 'slide': (160, -24),
-    'break': (120, -17), 'fix': (120, -18), 'rocks': (90, -17), 'gold': (400, -18), 'coal': (35, -15), 'turn': (280, -20), 'point': (100, -18),
+    'break': (120, -17), 'fix': (120, -18), 'rocks': (90, -17), 'gold': (400, -18), 'coal': (35, -15), 'turn': (280, -20), 'point': (100, -19), 'fail': (60, -17),
 }
 
 def read(path):
@@ -114,6 +114,12 @@ if 'slide' in takes:
     for name, d in made.items():
         takes.setdefault(name, [d])
     del takes['slide']
+
+# Finished clips, in sounds/clips/<name>.wav, are used as they are in place of any recording.
+for path in glob.glob(os.path.join(SRC, 'clips', '*.wav')):
+    name = os.path.basename(path)[:-4]
+    if name in SETTINGS:
+        takes[name] = [read(path)]
 
 os.makedirs(OUT, exist_ok=True)
 for old in glob.glob(os.path.join(OUT, '*.wav')):

@@ -112,7 +112,7 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
 
   // `game` is the true state, which decides what you may do. `table` is what has visibly happened so far.
   const { table, step, landed } = usePlayback(state, game, (e) => {
-    const sound = soundFor(e, me);
+    const sound = soundFor(e, state.events, me);
     if (sound) play(sound);
     if (e.type === 'dig' || e.type === 'rock' || e.type === 'use' || e.type === 'claim') buzz(12);
     if (e.type === 'reveal') buzz([20, 40, 20]);

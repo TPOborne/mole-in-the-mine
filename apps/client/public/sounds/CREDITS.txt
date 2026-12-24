@@ -1,0 +1,3 @@
+Pointing sound (point-1.wav): "Thinking hmm" by zoedit.
+Losing sound (fail-1.wav): "Funny fail 02" by universfield.
+Trimmed and levelled for this game. The other sounds were recorded by the family.
