@@ -1,8 +1,8 @@
 import {
-  act, beginPlay, MAX_PLAYERS, MIN_PLAYERS, newGame, nextRound, RuleError, skipTurn, viewFor,
+  act, beginPlay, botAct, MAX_PLAYERS, MIN_PLAYERS, newGame, nextRound, RuleError, skipTurn, viewFor,
   type GameEvent, type GameState, type Mode, type Rng, type Step,
 } from '@mole/engine';
-import { durationOf, type ClientMsg, type Profile, type ServerMsg } from '@mole/protocol';
+import { COLOURS, durationOf, type ClientMsg, type Profile, type ServerMsg } from '@mole/protocol';
 
 /** How long a player can be gone before the host may skip them. */
 export const AWAY_LIMIT = 60_000;
@@ -11,7 +11,11 @@ export type Seat = Profile & {
   /** Secret. Whoever holds it owns the seat, so it is only ever sent to that player. */
   token: string;
   awaySince: number | null;
+  /** Played by the server. Never away, and never the host. */
+  bot?: true;
 };
+
+const BOT_NAMES = ['Digby', 'Flint', 'Pebble', 'Dusty', 'Nugget', 'Ruby', 'Cole', 'Amber', 'Rocky', 'Slate'];
 
 /** One room, as saved. Seat order is the clockwise order, and seat numbers are the engine's player numbers. */
 export type Room = {
@@ -21,11 +25,13 @@ export type Room = {
   hostToken: string | null;
   game: GameState | null;
   lockUntil: number;
+  /** When the bot whose turn it is will act. */
+  botAt: number | null;
   touched: number;
 };
 
 export const newRoom = (code: string, now: number): Room =>
-  ({ code, mode: 'classic', seats: [], hostToken: null, game: null, lockUntil: 0, touched: now });
+  ({ code, mode: 'classic', seats: [], hostToken: null, game: null, lockUntil: 0, botAt: null, touched: now });
 
 export type Env = { now: number; rng: Rng; newToken: () => string; pace?: number };
 /** Events to play out for everyone, and a token if the sender has just taken a seat. */
@@ -48,7 +54,7 @@ const goneFor = (s: Seat, now: number) => (s.awaySince === null ? -1 : now - s.a
 export function hostSeat(room: Room, now: number): number {
   const host = Math.max(0, seatOf(room, room.hostToken)), n = room.seats.length;
   if (!n || goneFor(room.seats[host]!, now) < AWAY_LIMIT) return host;
-  for (let i = 1; i < n; i++) if (room.seats[(host + i) % n]!.awaySince === null) return (host + i) % n;
+  for (let i = 1; i < n; i++) if (!room.seats[(host + i) % n]!.bot && room.seats[(host + i) % n]!.awaySince === null) return (host + i) % n;
   return host;
 }
 
@@ -65,12 +71,42 @@ export function skipAt(room: Room): number | null {
 export function syncPresence(room: Room, connected: ReadonlySet<string>, now: number): boolean {
   let changed = false;
   for (const s of room.seats) {
+    if (s.bot) continue;
     const here = connected.has(s.token);
     if (here === (s.awaySince === null)) continue;
     s.awaySince = here ? null : now;
     changed = true;
   }
   return changed;
+}
+
+/** Move the game on, and work out when the next bot should act. */
+function advance(room: Room, { state, events }: Step, { now, rng, pace = 1 }: Env): Outcome {
+  // Bots have nothing to hide their screens from, so they are ready at once.
+  room.seats.forEach((s, i) => {
+    if (!s.bot || state.phase !== 'reveal' || state.ready[i]) return;
+    const step = act(state, i, { type: 'ready' }, rng);
+    state = step.state;
+    events = [...events, ...step.events];
+  });
+  room.game = state;
+  room.lockUntil = now + durationOf(events) * pace;
+  // A pause before each move, so that people can follow what the bots are doing.
+  const think = state.acted ? 250 + rng() * 200 : 450 + rng() * 600;
+  room.botAt = state.phase === 'turn' && room.seats[state.cur]!.bot ? room.lockUntil + think * pace : null;
+  return { events };
+}
+
+/** Play the next move for the bot whose turn it is. It sees only what a person in its seat would. */
+export function playBot(room: Room, env: Env): Outcome {
+  const g = room.game!;
+  try {
+    return advance(room, act(g, g.cur, botAct(viewFor(g, g.cur), env.rng), env.rng), env);
+  } catch (e) {
+    // This should never happen, but one bad idea from a bot must not freeze the game.
+    console.error(e);
+    return advance(room, skipTurn(g, env.rng), env);
+  }
 }
 
 /** Carry out one message (changes `room`). Throws `RuleError`, leaving the room as it was, if it is not allowed. */
@@ -83,14 +119,10 @@ export function handle(room: Room, token: string | null, msg: Exclude<ClientMsg,
     check(!others.some((s) => s.colour === colour), 'Someone already has that colour.');
   };
   const removeSeat = (i: number) => {
-    const [gone] = room.seats.splice(i, 1);
-    if (gone!.token === room.hostToken) room.hostToken = (room.seats.find((s) => s.awaySince === null) ?? room.seats[0])?.token ?? null;
+    const [gone] = room.seats.splice(i, 1), people = room.seats.filter((s) => !s.bot);
+    if (gone!.token === room.hostToken) room.hostToken = (people.find((s) => s.awaySince === null) ?? people[0])?.token ?? null;
   };
-  const apply = ({ state, events }: Step): Outcome => {
-    room.game = state;
-    room.lockUntil = now + durationOf(events) * (env.pace ?? 1);
-    return { events };
-  };
+  const apply = (step: Step) => advance(room, step, env);
   const done: Outcome = { events: [] };
 
   if (msg.type === 'join') {
@@ -128,6 +160,15 @@ export function handle(room: Room, token: string | null, msg: Exclude<ClientMsg,
       check(!game, 'You can only change this in the lobby.');
       room.mode = msg.mode;
       return done;
+    case 'bot': {
+      check(!game, 'You can only add bots in the lobby.');
+      check(room.seats.length < MAX_PLAYERS, 'This game is full.');
+      const name = BOT_NAMES.find((n) => !room.seats.some((s) => s.name.toLowerCase() === n.toLowerCase()))!;
+      // Taken from the end of the list, to leave people the colours they are shown first.
+      const colour = COLOURS.findLast((c) => !room.seats.some((s) => s.colour === c))!;
+      room.seats.push({ name, colour, token: env.newToken(), awaySince: null, bot: true });
+      return done;
+    }
     case 'remove':
       check(!game, 'You can only remove players in the lobby.');
       check(msg.seat !== seat && room.seats[msg.seat], 'You can’t remove that player.');
@@ -150,6 +191,7 @@ export function handle(room: Room, token: string | null, msg: Exclude<ClientMsg,
     case 'lobby':
       room.game = null;
       room.lockUntil = 0;
+      room.botAt = null;
       return done;
   }
 }
@@ -162,7 +204,7 @@ export function stateFor(room: Room, token: string | null, now: number, events: 
     room: {
       code: room.code,
       mode: room.mode,
-      seats: room.seats.map(({ name, colour, awaySince }) => ({ name, colour, away: awaySince !== null })),
+      seats: room.seats.map(({ name, colour, awaySince, bot }) => ({ name, colour, away: awaySince !== null, bot: !!bot })),
       you: seat < 0 ? null : seat,
       host: hostSeat(room, now),
       lockMs: Math.max(0, room.lockUntil - now),

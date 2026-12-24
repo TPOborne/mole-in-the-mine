@@ -75,13 +75,16 @@ export function Lobby({ room, api }: { room: RoomView; api: RoomApi }) {
     <div className="center scroll">
       <div className="eyebrow">Game code</div>
       <div className="code-big">{room.code}</div>
-      <button className="btn" onClick={share}><Icon name="plus" />{copied ? 'Link copied' : 'Invite players'}</button>
+      <div className="actions" style={{ width: '100%', gridTemplateColumns: hosting ? undefined : 'minmax(0,1fr)' }}>
+        <button className="btn" onClick={share}><Icon name="plus" />{copied ? 'Link copied' : 'Invite'}</button>
+        {hosting && <button className="btn" disabled={room.seats.length >= MAX_PLAYERS} onClick={() => api.send({ type: 'bot' })}><Icon name="bot" />Add a bot</button>}
+      </div>
       <div className="seats">
         {room.seats.map((s, i) => (
           <div key={s.colour} className="seat">
             <Avatar seat={s} />
             <span className="n">{s.name}</span>
-            {(s.away || i === room.host) && <span className="tag">{s.away ? 'Away' : 'Host'}</span>}
+            {(s.away || s.bot || i === room.host) && <span className="tag">{s.away ? 'Away' : s.bot ? 'Bot' : 'Host'}</span>}
             {i === me && <button className="btn ghost" style={{ width: 'auto', padding: '0 12px' }} onClick={() => setSheet('me')}>Change</button>}
             {hosting && i !== me && <button className="ib" aria-label={`Remove ${s.name}`} onClick={() => api.send({ type: 'remove', seat: i })}><Icon name="x" /></button>}
           </div>

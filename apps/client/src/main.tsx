@@ -39,7 +39,7 @@ function Home() {
     <div className="center scroll">
       <div className="logo"><Svg html={LOGO} /></div>
       <div className="hero">Mole in the Mine</div>
-      <div className="sub">Dig for gold. Find the traitor. 3 to 10 players, each on their own device.</div>
+      <div className="sub">Dig for gold. Find the traitor. 3 to 10 players, with bots to fill the empty seats.</div>
       <div className="form">
         <button className="btn go" disabled={busy} onClick={create}>Create a game</button>
         <div className="or">or join a friend’s game</div>

@@ -22,13 +22,14 @@ export type ClientMsg =
   | { type: 'point'; at: number }
   // Host only:
   | { type: 'mode'; mode: Mode }
+  | { type: 'bot' }
   | { type: 'remove'; seat: number }
   | { type: 'start' }
   | { type: 'next' }
   | { type: 'skip' }
   | { type: 'lobby' };
 
-export type SeatView = Profile & { away: boolean };
+export type SeatView = Profile & { away: boolean; bot: boolean };
 export type RoomView = {
   code: string;
   mode: Mode;
@@ -118,7 +119,7 @@ export function parseClientMsg(text: unknown): ClientMsg | null {
     case 'mode': return x.mode === 'classic' || x.mode === 'calm' || x.mode === 'wild' ? { type, mode: x.mode } : null;
     case 'point': return isInt(x.at) ? { type, at: x.at } : null;
     case 'remove': return isInt(x.seat) ? { type, seat: x.seat } : null;
-    case 'leave': case 'start': case 'next': case 'skip': case 'lobby': return { type };
+    case 'leave': case 'bot': case 'start': case 'next': case 'skip': case 'lobby': return { type };
     default: return null;
   }
 }

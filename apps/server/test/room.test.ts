@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { COLOURS, durationOf, parseClientMsg, type ClientMsg } from '@mole/protocol';
-import { AWAY_LIMIT, handle, hostSeat, newRoom, pointFrom, skipAt, stateFor, syncPresence, type Room } from '../src/room';
+import { AWAY_LIMIT, handle, hostSeat, newRoom, playBot, pointFrom, skipAt, stateFor, syncPresence, type Room } from '../src/room';
 
 let clock = 1_000_000, tokens = 0;
 const env = () => ({ now: clock, rng: Math.random, newToken: () => `secret-${tokens++}` });
@@ -92,6 +92,49 @@ describe('playing', () => {
     expect(hostSeat(room, clock)).toBe(1);
     send(room, 1, { type: 'skip' });
     expect(room.game!.cur).toBe(1);
+  });
+});
+
+describe('bots', () => {
+  const withBots = () => {
+    const room = lobby('Tom');
+    send(room, 0, { type: 'bot' });
+    send(room, 0, { type: 'bot' });
+    return room;
+  };
+
+  it('fill seats for the host only, with their own names and colours, and can be removed', () => {
+    const room = withBots();
+    join(room, 'Bea');
+    expect(() => send(room, 3, { type: 'bot' })).toThrow(/host/);
+    expect(new Set(room.seats.map((s) => s.name)).size + new Set(room.seats.map((s) => s.colour)).size).toBe(8);
+    send(room, 0, { type: 'remove', seat: 1 });
+    expect(room.seats.map((s) => !!s.bot)).toEqual([false, true, false]);
+  });
+
+  it('never become the host', () => {
+    const room = withBots();
+    join(room, 'Bea');
+    leaveOnly(room, 3);
+    clock += AWAY_LIMIT;
+    expect(hostSeat(room, clock)).toBe(3);
+    send(room, 0, { type: 'leave' });
+    expect(room.seats[hostSeat(room, clock)]!.name).toBe('Bea');
+  });
+
+  it('get ready at once and play through to the next person', () => {
+    const room = withBots();
+    send(room, 0, { type: 'start' });
+    expect(room.game!.ready).toEqual([false, true, true]);
+    room.game!.cur = 1;
+    send(room, 0, { type: 'action', action: { type: 'ready' } });
+    for (let i = 0; i < 8 && room.game!.cur !== 0; i++) {
+      expect(room.botAt).toBeGreaterThan(room.lockUntil);
+      clock = room.botAt!;
+      playBot(room, env());
+    }
+    expect(room.game!.cur).toBe(0);
+    expect(room.botAt).toBeNull();
   });
 });
 

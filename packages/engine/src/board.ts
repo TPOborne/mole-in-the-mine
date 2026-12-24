@@ -64,6 +64,40 @@ export function affectedTools(card: CardFace, target: number, me: number, broken
   return card.tools.filter((t) => tools[t]);
 }
 
+/** The side on which a tunnel from the start opens onto this goal, if any. */
+function openingOnto(board: Board, cell: Cell, reached: Set<string>) {
+  return SIDES.find((i) => {
+    const nk = key(neighbour(cell, i)), y = board[nk];
+    return y && reached.has(nk) && !y.dead && y.e[facing(i)];
+  });
+}
+/** Goals (0 to 2) that a tunnel from the start has reached. Works on a player's view. */
+export function reachedGoals(board: Board): number[] {
+  const reached = reach(board);
+  return GOALS.flatMap((cell, i) => (openingOnto(board, cell, reached) === undefined ? [] : [i]));
+}
+
+/**
+ * How many more cards it would take, at best, to join the start to each goal: 0 if it is
+ * already joined, or Infinity if the way is blocked.
+ */
+export function cardsToGoals(board: Board): number[] {
+  const reached = reach(board), steps = new Map<string, number>(), queue: Cell[] = [];
+  const visit = (cell: Cell, n: number) => {
+    const k = key(cell);
+    if (!onBoard(cell) || board[k] || steps.has(k)) return;
+    steps.set(k, n);
+    queue.push(cell);
+  };
+  for (const k of reached) {
+    const x = board[k]!, [c, r] = k.split(',').map(Number) as [number, number];
+    if (!x.dead) for (const i of SIDES) if (x.e[i]) visit(neighbour({ c, r }, i), 1);
+  }
+  for (let at = queue.shift(); at; at = queue.shift()) for (const i of SIDES) visit(neighbour(at, i), steps.get(key(at))! + 1);
+  return GOALS.map((cell) =>
+    openingOnto(board, cell, reached) !== undefined ? 0 : Math.min(...SIDES.map((i) => steps.get(key(neighbour(cell, i))) ?? Infinity)));
+}
+
 /**
  * Flip every goal that a tunnel from the start now reaches (mutates `board`).
  * If one card reaches both gold and coal, gold wins.
@@ -76,10 +110,7 @@ export function revealGoals(board: Board): { found: GoalKind | null; flipped: { 
     GOALS.forEach((cell, gi) => {
       const g = board[key(cell)]!;
       if (g.kind !== 'goal' || g.revealed) return;
-      const side = SIDES.find((i) => {
-        const nk = key(neighbour(cell, i)), y = board[nk];
-        return y && reached.has(nk) && !y.dead && y.e[facing(i)];
-      });
+      const side = openingOnto(board, cell, reached);
       if (side === undefined) return;
       g.revealed = true;
       // A coal card is a curve, turned so that it joins the tunnel that found it.

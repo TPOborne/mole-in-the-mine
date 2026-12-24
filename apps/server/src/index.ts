@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
-import { RuleError, type GameEvent, type Rng } from '@mole/engine';
+import { botPoint, RuleError, viewFor, type GameEvent, type Rng } from '@mole/engine';
 import { BEAT, CLOSE, CODE_CHARS, CODE_LENGTH, isCode, parseClientMsg, PING, POINT_MS, PONG, type ServerMsg } from '@mole/protocol';
-import { AWAY_LIMIT, handle, newRoom, pointFrom, stateFor, syncPresence, type Room } from './room';
+import { AWAY_LIMIT, handle, newRoom, playBot, pointFrom, stateFor, syncPresence, type Room } from './room';
 
 type Bindings = { ROOMS: DurableObjectNamespace<RoomObject>; PACE?: string };
 /** `waiting` means the last heartbeat has not been answered yet. */
@@ -27,6 +27,8 @@ export class RoomObject extends DurableObject<Bindings> {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
     void ctx.blockConcurrencyWhile(async () => {
       this.room = (await ctx.storage.get<Room>('room')) ?? null;
+      // Rooms saved before bots existed.
+      if (this.room) this.room.botAt ??= null;
     });
   }
 
@@ -63,10 +65,7 @@ export class RoomObject extends DurableObject<Bindings> {
     if (!msg) return this.send(ws, { type: 'error', message: 'That didn’t work. Try again.' });
     const now = Date.now();
     if (msg.type === 'point') {
-      const from = pointFrom(room, token, msg.at);
-      if (from < 0 || now - (this.pointed.get(from) ?? 0) < POINT_MS) return;
-      this.pointed.set(from, now);
-      for (const other of this.sockets()) if (this.get(other).token) this.send(other, { type: 'point', from, at: msg.at });
+      this.point(pointFrom(room, token, msg.at), msg.at);
       return;
     }
     let events: GameEvent[] = [];
@@ -80,8 +79,7 @@ export class RoomObject extends DurableObject<Bindings> {
         }
         this.set(ws, { token: known ? msg.token! : null, waiting: false });
       } else {
-        const pace = Number(this.env.PACE ?? 1);
-        const out = handle(room, token, msg, { now, rng, pace, newToken: () => crypto.randomUUID() });
+        const out = handle(room, token, msg, this.tools(now));
         events = out.events;
         if (out.token) {
           this.set(ws, { token: out.token, waiting: false });
@@ -96,7 +94,29 @@ export class RoomObject extends DurableObject<Bindings> {
     syncPresence(room, this.connected(), now);
     this.save();
     this.broadcast(events);
+    this.react(events);
     await this.schedule();
+  }
+
+  private tools = (now: number) => ({ now, rng, pace: Number(this.env.PACE ?? 1), newToken: () => crypto.randomUUID() });
+
+  private point(from: number, at: number) {
+    const now = Date.now();
+    if (from < 0 || now - (this.pointed.get(from) ?? 0) < POINT_MS) return;
+    this.pointed.set(from, now);
+    for (const ws of this.sockets()) if (this.get(ws).token) this.send(ws, { type: 'point', from, at });
+  }
+
+  /** Let one bot point an accusing finger, once the move it is reacting to has played out. */
+  private react(events: GameEvent[]) {
+    const room = this.room, game = room?.game;
+    if (!room || !game || game.phase !== 'turn' || !events.length) return;
+    for (const [seat, s] of room.seats.entries()) {
+      const at = s.bot ? botPoint(viewFor(game, seat), events, rng) : null;
+      if (at === null) continue;
+      setTimeout(() => this.point(this.room ? pointFrom(this.room, s.token, at) : -1, at), room.lockUntil - Date.now() + 150);
+      return;
+    }
   }
 
   override async webSocketClose(ws: WebSocket) {
@@ -135,10 +155,15 @@ export class RoomObject extends DurableObject<Bindings> {
       }
     }
     const changed = syncPresence(room, this.connected(), now);
-    if (changed) this.save();
-    if (changed || room.seats.some((s) => s.awaySince !== null)) this.broadcast([]);
+    const events = this.botDue(room, now) ? playBot(room, this.tools(now)).events : [];
+    if (changed || events.length) this.save();
+    if (changed || events.length || room.seats.some((s) => s.awaySince !== null)) this.broadcast(events);
+    this.react(events);
     await this.schedule();
   }
+
+  /** Bots wait while nobody is there to watch. */
+  private botDue = (room: Room, now: number) => room.botAt !== null && now >= room.botAt && this.connected().size > 0;
 
   private async schedule() {
     const room = this.room, now = Date.now();
@@ -146,6 +171,7 @@ export class RoomObject extends DurableObject<Bindings> {
     const times = this.sockets().length
       ? [Math.max(this.nextBeat, now + 1000), ...room.seats.map((s) => (s.awaySince ?? 0) + AWAY_LIMIT).filter((t) => t > now)]
       : [Math.max(room.touched + KEEP_FOR, now + 1000)];
+    if (room.botAt !== null && this.connected().size) times.push(Math.max(room.botAt, now + 1));
     await this.ctx.storage.setAlarm(Math.min(...times));
   }
 
