@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mole sound recorder</title>
+<style>
+:root{color-scheme:dark;--s1:#1c1713;--s2:#262019;--ink:#f4ece1;--mute:#a8998a;--gold:#f5b83d;--red:#ef5a44}
+*{box-sizing:border-box;margin:0}body{background:#120e0b;color:var(--ink);font:500 16px/1.4 Outfit,system-ui,sans-serif;padding:24px 16px 48px}
+main{max-width:720px;margin:0 auto;display:grid;gap:12px}h1{font-size:28px;font-weight:800}p,.how{color:var(--mute);font-size:14px}
+button,select{font:600 14px Outfit,system-ui,sans-serif;color:var(--ink);background:var(--s2);border:0;border-radius:12px;height:44px;padding:0 16px;cursor:pointer}
+button:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:2px}button:disabled{opacity:.4;cursor:default}
+.go{background:var(--gold);color:#241507}.rec{background:var(--red);color:#fff}
+.bar{display:flex;gap:12px;align-items:center;background:var(--s1);border-radius:12px;padding:12px}select{flex:1;min-width:0}
+.meter{flex:1;height:12px;border-radius:6px;background:var(--s2);overflow:hidden}.meter i{display:block;height:100%;width:0;background:#43b672}
+.row{background:var(--s1);border-radius:12px;padding:12px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center}
+.row b{font-size:16px}.takes{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}.takes:empty{display:none}
+.take{display:flex;background:var(--s2);border-radius:12px;overflow:hidden}.take button{border-radius:0}.take button+button{padding:0 12px;color:var(--mute)}
+#msg{min-height:22px;color:var(--gold);font-size:14px;font-weight:600}
+</style></head><body><main>
+<h1>Mole sound recorder</h1>
+<p>Press Record, make the noise, then press Stop. Quiet parts are trimmed, the volume is evened out, and each take is saved on this computer. The mic is only on between Record and Stop.</p>
+<div class="bar"><select id="mic" aria-label="Microphone"><option value="">Default microphone</option></select><div class="meter"><i id="level"></i></div></div>
+<div id="msg" role="status"></div><div id="rows" style="display:grid;gap:8px"></div><p id="where"></p>
+</main><script type="module">
+const LIST=[['place','A tunnel or claim lands','Slap a card on the table. Do 3 or 4.',1,'place'],['draw','A card is drawn','Flick a card off the top of a deck. Do 3 or 4.',.8,'draw'],['discard','A card is thrown away','Toss a card onto a pile. Do 3 or 4.',.8,'discard'],['undo','A move is taken back','Slide a card back towards you',.8,'undo'],['map','A Map is used','Unfold or rustle some paper',1.2,'map'],['break','A tool breaks','Snap a stick, clank a spanner',1,'break'],['fix','A tool is repaired','Two taps on metal, a ratchet',1,'fix'],['rocks','Rockfall','Tip pebbles into a box',2,'rocks'],['gold','Gold is found','Shake coins, or a family cheer',2.5,'gold'],['coal','Coal is hit','A dull thud, or a group groan',2.5,'coal'],['turn','It’s your turn','Ting a glass',1.2,'turn'],['point','Someone points','A silly “ooooh!”',1.2,'point']];
+const $=(id)=>document.getElementById(id),say=(t)=>{$('msg').textContent=t};let ctx,active=null,takes=[];const audio=()=>(ctx??=new AudioContext(),ctx.resume(),ctx);
+const {SOUNDS}=await import('/current.js').catch(()=>({SOUNDS:{}})),{SOUND_FILES}=await import('/files.js').catch(()=>({SOUND_FILES:{}}));
+const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+function draw(){$('rows').replaceChildren(...LIST.map(([name,when,how,max,old])=>{const on=active?.name===name;
+ return el('div',{className:'row'},el('div',{},el('b',{textContent:when}),el('div',{className:'how',textContent:how})),
+ el('button',{textContent:'In the game',disabled:!!active,onclick:()=>{const f=SOUND_FILES[old];if(f)return new Audio('/game/'+f[Math.random()*f.length|0]+'.wav?'+Date.now()).play();const c=audio();SOUNDS[old](c,c.currentTime+.02)}}),
+ el('button',{className:on?'rec':'go',textContent:on?'Stop':'Record',disabled:!!active&&!on,onclick:()=>on?active.stop():record(name,max)}),
+ el('div',{className:'takes'},...takes.filter(t=>t.startsWith(name+'-')).map(t=>el('div',{className:'take'},el('button',{textContent:'▶ Take '+t.match(/\d+/)[0],disabled:!!active,onclick:()=>new Audio('/takes/'+t+'?'+Date.now()).play()}),el('button',{textContent:'✕',ariaLabel:'Delete '+t,disabled:!!active,onclick:async()=>{await fetch('/takes/'+t,{method:'DELETE'});await load()}})))))}))}
+async function load(){const d=await(await fetch('/takes')).json();takes=d.takes.sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));$('where').textContent='Saved in '+d.folder;draw()}
+async function mics(){const all=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput'&&d.label),now=$('mic').value;if(all.length)$('mic').replaceChildren(...all.map(d=>el('option',{value:d.deviceId,textContent:d.label,selected:d.deviceId===now})))}
+async function record(name,max){let stream;active={name,stop(){}};draw();say('Waiting for the microphone…');
+ try{const id=$('mic').value;stream=await navigator.mediaDevices.getUserMedia({audio:{deviceId:id?{exact:id}:undefined,echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}catch(e){active=null;draw();return say(e.name==='NotAllowedError'?'The browser blocked the microphone. Allow it for this page and try again.':'No microphone found ('+e.name+').')}
+ await mics();const c=audio(),src=c.createMediaStreamSource(stream),an=c.createAnalyser(),buf=new Float32Array(an.fftSize);src.connect(an);let live=true;
+ (function tick(){if(!live){$('level').style.width=0;return}an.getFloatTimeDomainData(buf);$('level').style.width=Math.min(100,Math.max(...buf.map(Math.abs))*140)+'%';requestAnimationFrame(tick)})();
+ const parts=[],rec=new MediaRecorder(stream);rec.ondataavailable=e=>parts.push(e.data);
+ rec.onstop=async()=>{live=false;stream.getTracks().forEach(t=>t.stop());src.disconnect();clearTimeout(timer);
+  try{const out=clean(await c.decodeAudioData(await new Blob(parts).arrayBuffer()),max);if(!out)say('That was too quiet to use. Get closer and try again.');
+   else{const used=takes.filter(t=>t.startsWith(name+'-')).map(t=>+t.match(/\d+/)[0]),n=Math.max(0,...used)+1,r=await fetch(`/takes/${name}-${n}.wav`,{method:'PUT',body:wav(out.d,out.rate)});if(!r.ok)throw Error(await r.text());say(`Saved take ${n}, ${(out.d.length/out.rate).toFixed(2)} seconds.`);new Audio(`/takes/${name}-${n}.wav`).play().catch(()=>{})}}catch(e){say('That didn’t work: '+e.message)}
+  active=null;await load()};
+ rec.start();const timer=setTimeout(()=>rec.state==='recording'&&rec.stop(),8000);active.stop=()=>rec.state==='recording'&&rec.stop();draw();say('Recording. Make the noise, then press Stop.')}
+/** Cut the mouse clicks and silence off both ends, limit the length, and even out the volume. */
+function clean(b,max){const r=b.sampleRate;let d=b.getChannelData(0).slice(r*.2|0,Math.max(r*.2|0,b.length-(r*.12|0)));const w=r*.01|0,lv=[];for(let i=0;i+w<=d.length;i+=w){let m=0;for(let j=i;j<i+w;j++)m=Math.max(m,Math.abs(d[j]));lv.push(m)}
+ const peak=Math.max(0,...lv);if(peak<.008)return null;const floor=[...lv].sort((a,c)=>a-c)[lv.length*.2|0]||0,cut=Math.max(peak*.06,Math.min(floor*2,peak*.35)),a=lv.findIndex(x=>x>cut),z=lv.findLastIndex(x=>x>cut);
+ const from=Math.max(0,a*w-(r*.008|0)),to=Math.min(d.length,(z+1)*w+(r*.08|0),from+(r*max|0));d=d.slice(from,to);const top=d.reduce((m,x)=>Math.max(m,Math.abs(x)),0),fi=r*.004|0,fo=Math.min(d.length>>1,r*.06|0);
+ for(let i=0;i<d.length;i++)d[i]*=.89/top*Math.min(1,i/fi)*Math.min(1,(d.length-1-i)/fo);return{d,rate:r}}
+function wav(d,r){const v=new DataView(new ArrayBuffer(44+d.length*2)),s=(o,t)=>[...t].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));s(0,'RIFF');v.setUint32(4,36+d.length*2,true);s(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,r,true);v.setUint32(28,r*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);s(36,'data');v.setUint32(40,d.length*2,true);d.forEach((x,i)=>v.setInt16(44+i*2,Math.max(-1,Math.min(1,x))*32767,true));return v.buffer}
+await load();
+</script></body></html>
