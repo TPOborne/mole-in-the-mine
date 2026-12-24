@@ -170,6 +170,9 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
     if (card.t === 'map') api.act({ type: 'map', card: card.id, goal });
   };
 
+  // Follows the table rather than the server, so the badges appear as the Break card lands.
+  const wrecked = TOOLS.filter((t) => table.broken[me]![t]);
+  const trouble = wrecked.length > 1 ? `${wrecked.length} broken tools` : wrecked.length ? `Broken ${TOOL_NAME[wrecked[0]!]}` : '';
   const waitingFor = seats[table.cur]!;
   const reached = landed.some((e) => e.type === 'reveal');
   const [status, warn] = ((): [string, boolean?] => {
@@ -177,12 +180,13 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
     if (game.acted && myTurn && !over) return [game.canUndo ? 'Undo, or end your turn' : 'End your turn when you’re ready'];
     if (!card || !canPlay) {
       const last = game.log.map((e) => describe(e, seats, me)).filter(Boolean).at(-1);
+      if (canPlay && trouble) return [`${trouble} · ${game.hand.some((c) => c.t === 'fix' && affectedTools(c, me, me, game.broken).length) ? 'play your Fix card' : 'you can’t dig'}`, true];
       if (canPlay) return [Object.keys(game.known).length ? 'Pick a card · tap a goal you checked to claim' : last ? `${last} · pick a card` : 'Pick a card to play'];
       if (waitingFor.away) return [`${waitingFor.name} has lost connection`, true];
       return [last ?? `${waitingFor.name} goes first`];
     }
     if (card.t === 'path') {
-      if (jammed) return ['Your tools are broken · you can’t dig', true];
+      if (jammed) return [`${trouble || 'Broken tools'} · you can’t dig`, true];
       return targets.size ? ['Tap a glowing spot to dig'] : ['Nothing fits · try Rotate or discard it', true];
     }
     if (card.t === 'rock') return targets.size ? ['Rockfall · tap a tunnel to collapse it'] : ['No tunnels to collapse yet', true];
@@ -270,9 +274,10 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
 
     <div className={`hand${card ? ' has' : ''}${myTurn && game.acted ? ' done' : ''}`} style={{ gridTemplateColumns: `repeat(${slots},calc((100% - 40px) / 6))` }}>
       {hand.map((c) => (
-        <button key={c.id} data-card={c.id} aria-pressed={c.id === sel} aria-label={`${c.t === 'path' ? (c.dead ? 'Dead end' : 'Tunnel') : LABEL[c.t]} card`}
-          className={`card${c.id === sel ? ' sel' : ''}${c.id === sel && flipped ? ' turned' : ''}${c.id === drew ? ' new' : ''}`} onClick={() => select(c)}>
+        <button key={c.id} data-card={c.id} aria-pressed={c.id === sel} aria-label={`${c.t === 'path' ? (c.dead ? 'Dead end' : 'Tunnel') : LABEL[c.t]} card${c.t === 'path' && trouble ? `, can’t be played: ${trouble.toLowerCase()}` : ''}`}
+          className={`card${c.id === sel ? ' sel' : ''}${c.id === sel && flipped ? ' turned' : ''}${c.id === drew ? ' new' : ''}${c.t === 'path' && trouble ? ' jammed' : ''}`} onClick={() => select(c)}>
           <Svg html={cardSVG(c, seats[me]!.colour)} />
+          {c.t === 'path' && trouble && <span className="jam">{wrecked.map((t) => <i key={t}><Svg html={ICON[t]} /></i>)}</span>}
         </button>
       ))}
       {Array.from({ length: Math.max(0, slots - hand.length) }, (_, i) => <div key={i} className="slot" />)}

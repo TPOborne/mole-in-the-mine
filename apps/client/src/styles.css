@@ -241,3 +241,14 @@ button,a{touch-action:manipulation}
 /* someone is pointing at this player */
 .aimed{position:absolute;inset:0;border-radius:12px;pointer-events:none;box-shadow:inset 0 0 0 3px var(--by);animation:aimed 1.7s ease-out both}
 @keyframes aimed{0%{opacity:0}10%,70%{opacity:1}100%{opacity:0}}
+/* tunnel cards you can't play because a tool is broken: dimmed, with the broken tools crossed out along the top edge */
+.card{position:relative}
+.card.jammed>span:first-child>svg{filter:grayscale(.45) brightness(.62)}
+.jam{--b:24px;position:absolute;left:0;right:0;bottom:0;aspect-ratio:56/40;display:flex;justify-content:center;align-items:flex-start;pointer-events:none;transition:transform .3s cubic-bezier(.3,1.4,.5,1);animation:pop .4s cubic-bezier(.3,1.6,.5,1)}
+.jam:has(i+i){--b:21px}
+.jam:has(i+i+i){--b:18px}
+.card.sel .jam{transform:translateY(-10px)}
+.jam i{position:relative;width:var(--b);height:var(--b);margin-top:calc(var(--b)*-.45);flex:none;border-radius:50%;display:grid;place-items:center;background:#2b0f0c;color:#ffe1d8;box-shadow:inset 0 0 0 2px var(--red),0 2px 5px #000a}
+.jam i+i{margin-left:-2px}
+.jam i::after{content:"";position:absolute;left:3px;right:3px;top:50%;height:2px;margin-top:-1px;border-radius:2px;background:var(--red);transform:rotate(-45deg)}
+.jam svg{width:calc(var(--b)*.62);height:calc(var(--b)*.62);fill:currentColor}
