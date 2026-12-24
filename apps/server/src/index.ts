@@ -3,7 +3,7 @@ import { botPoint, RuleError, viewFor, type GameEvent, type Rng } from '@mole/en
 import { BEAT, CLOSE, CODE_CHARS, CODE_LENGTH, isCode, parseClientMsg, PING, POINT_MS, PONG, type ServerMsg } from '@mole/protocol';
 import { AWAY_LIMIT, handle, newRoom, playBot, pointFrom, stateFor, syncPresence, type Room } from './room';
 
-type Bindings = { ROOMS: DurableObjectNamespace<RoomObject>; PACE?: string };
+type Bindings = { ROOMS: DurableObjectNamespace<RoomObject>; PACE?: string; ASSETS: Fetcher };
 /** `waiting` means the last heartbeat has not been answered yet. */
 type Socket = { token: string | null; waiting: boolean };
 
@@ -207,6 +207,10 @@ export default {
     }
     const code = /^\/api\/rooms\/([A-Z]+)\/ws$/.exec(pathname)?.[1];
     if (code && isCode(code) && req.headers.get('Upgrade') === 'websocket') return env.ROOMS.getByName(code).fetch(req);
-    return new Response('Not found', { status: 404 });
+    // A game link, such as /ABCD, opens the page. Anything else is missing, and must say so: while an
+    // update is spreading, a browser may ask for a script that this server does not have yet, and
+    // would hold on to whatever it got instead.
+    if (req.method === 'GET' && /^\/[A-Za-z]{1,12}$/.test(pathname)) return env.ASSETS.fetch(new URL('/', req.url));
+    return new Response('Not found', { status: 404, headers: { 'cache-control': 'no-store' } });
   },
 } satisfies ExportedHandler<Bindings>;

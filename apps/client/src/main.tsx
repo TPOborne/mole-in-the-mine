@@ -83,5 +83,14 @@ function Room({ code }: { code: string }) {
   </>;
 }
 
+// The 3D table loads separately. If it has gone because the game was updated in the meantime, load
+// the new version (your seat is kept), but only once, in case something else is wrong.
+addEventListener('vite:preloadError', (e) => {
+  if (Date.now() - Number(sessionStorage.getItem('mole-reloaded') ?? 0) < 60_000) return;
+  sessionStorage.setItem('mole-reloaded', String(Date.now()));
+  e.preventDefault();
+  location.reload();
+});
+
 const code = location.pathname.slice(1).toUpperCase();
 createRoot(document.getElementById('app')!).render(<StrictMode>{isCode(code) ? <Room code={code} /> : <Home />}</StrictMode>);

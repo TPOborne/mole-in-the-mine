@@ -6,7 +6,9 @@
   // One Worker serves both the game page and the rooms.
   "assets": {
     "directory": "../client/dist",
-    "not_found_handling": "single-page-application",
+    // Anything that is not a file goes to the Worker, which knows game links from missing files.
+    "binding": "ASSETS",
+    "not_found_handling": "none",
     "run_worker_first": ["/api/*"]
   },
   "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "RoomObject" }] },
