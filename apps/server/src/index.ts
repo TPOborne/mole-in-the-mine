@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { botPoint, RuleError, viewFor, type GameEvent, type Rng } from '@mole/engine';
 import { BEAT, CLOSE, CODE_CHARS, CODE_LENGTH, isCode, parseClientMsg, PING, POINT_MS, PONG, type ServerMsg } from '@mole/protocol';
-import { AWAY_LIMIT, handle, newRoom, playBot, pointFrom, stateFor, syncPresence, type Room } from './room';
+import { AWAY_LIMIT, handle, newRoom, playBot, pointFrom, stateFor, syncPresence, temperOf, type Room } from './room';
 
 type Bindings = { ROOMS: DurableObjectNamespace<RoomObject>; PACE?: string; ASSETS: Fetcher };
 /** `waiting` means the last heartbeat has not been answered yet. */
@@ -112,7 +112,7 @@ export class RoomObject extends DurableObject<Bindings> {
     const room = this.room, game = room?.game;
     if (!room || !game || game.phase !== 'turn' || !events.length) return;
     for (const [seat, s] of room.seats.entries()) {
-      const at = s.bot ? botPoint(viewFor(game, seat), events, rng) : null;
+      const at = s.bot ? botPoint(viewFor(game, seat), events, rng, temperOf(s)) : null;
       if (at === null) continue;
       setTimeout(() => this.point(this.room ? pointFrom(this.room, s.token, at) : -1, at), room.lockUntil - Date.now() + 150);
       return;

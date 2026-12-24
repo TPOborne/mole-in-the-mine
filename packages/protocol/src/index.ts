@@ -1,4 +1,4 @@
-import type { Action, GameEvent, Mode, PlayerView } from '@mole/engine';
+import type { Action, GameEvent, Mode, PlayerView, TEMPERS } from '@mole/engine';
 
 export const COLOURS = [
   '#f2c94c', '#5bb0e0', '#e86f8a', '#4cc07d', '#e8845a', '#b28ae8', '#47cbc3', '#f29bc4', '#9aa8b6', '#c98f5a',
@@ -9,7 +9,53 @@ export const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 export const CODE_LENGTH = 4;
 export const isCode = (s: string) => s.length === CODE_LENGTH && [...s].every((c) => CODE_CHARS.includes(c));
 
-export type Profile = { name: string; colour: string };
+/**
+ * What people can choose to look like. A look is a choice from each list, by number, and everyone
+ * picks from the same lists, so it says nothing about their role. New choices go at the end.
+ */
+export const LOOKS = {
+  skin: ['#f3d3b3', '#e9bd93', '#cf9868', '#a8714a', '#8a5a3c', '#6b442d'],
+  hair: ['None', 'Short', 'Curly', 'Long', 'Bunches', 'Bun'],
+  tint: ['#2b1d14', '#6b4226', '#b5763a', '#e2bd6a', '#b84a2b', '#cfcac3'],
+  beard: ['None', 'Moustache', 'Goatee', 'Full beard'],
+  hat: ['Helmet', 'Flat cap', 'Bobble hat', 'Cowboy hat', 'Top hat', 'No hat'],
+  glasses: ['None', 'Round', 'Square', 'Shades'],
+} as const;
+export type Look = Record<keyof typeof LOOKS, number>;
+const PARTS = Object.keys(LOOKS) as (keyof Look)[];
+export const PLAIN: Look = { skin: 1, hair: 0, tint: 0, beard: 0, hat: 0, glasses: 0 };
+export const randomLook = (rng: () => number): Look =>
+  Object.fromEntries(PARTS.map((k) => [k, Math.floor(rng() * LOOKS[k].length)])) as Look;
+
+export type Profile = { name: string; colour: string; look: Look };
+
+/** The computer players: always the same characters, with the same habits. */
+export type Character = { name: string; about: string; temper: keyof typeof TEMPERS; look: Look };
+const bot = (name: string, about: string, temper: Character['temper'], ...[skin, hair, tint, beard, hat, glasses]: number[]): Character =>
+  ({ name, about, temper, look: { skin, hair, tint, beard, hat, glasses } as Look });
+export const CAST: readonly Character[] = [
+  bot('Digby', 'Steady old hand', 'steady', 1, 1, 5, 3, 0, 0),
+  bot('Flint', 'Quick to anger', 'hothead', 2, 1, 4, 1, 3, 0),
+  bot('Pebble', 'Thinks it through', 'careful', 0, 4, 3, 0, 0, 1),
+  bot('Dusty', 'Points at everyone', 'chatty', 3, 2, 0, 2, 1, 0),
+  bot('Nugget', 'Always peeking', 'nosy', 1, 2, 2, 0, 2, 1),
+  bot('Ruby', 'Short fuse', 'hothead', 0, 3, 4, 0, 0, 0),
+  bot('Cole', 'Hard to read', 'sly', 4, 1, 0, 1, 4, 3),
+  bot('Amber', 'Loves a gossip', 'chatty', 1, 3, 2, 0, 5, 2),
+  bot('Rocky', 'Acts first', 'hothead', 5, 0, 0, 3, 0, 0),
+  bot('Slate', 'Says very little', 'sly', 2, 5, 0, 0, 1, 2),
+  bot('Marge', 'Seen it all before', 'steady', 0, 2, 5, 0, 1, 1),
+  bot('Boulder', 'Slow but sure', 'careful', 3, 1, 1, 3, 2, 0),
+  bot('Opal', 'Needs to know', 'nosy', 4, 5, 0, 0, 0, 1),
+  bot('Gus', 'Dependable', 'steady', 1, 0, 1, 1, 1, 0),
+  bot('Pip', 'Can’t sit still', 'nosy', 2, 2, 3, 0, 2, 0),
+  bot('Mabel', 'Measures twice', 'careful', 5, 4, 0, 0, 5, 2),
+  bot('Sooty', 'Up to something', 'sly', 3, 3, 0, 2, 4, 0),
+  bot('Clint', 'Shoots first', 'hothead', 1, 1, 2, 2, 3, 3),
+  bot('Hettie', 'Never stops talking', 'chatty', 4, 2, 5, 0, 3, 1),
+  bot('Tuck', 'Honest graft', 'steady', 5, 1, 0, 1, 2, 0),
+];
+export const character = (name: string) => CAST.find((c) => c.name === name);
 
 export type ClientMsg =
   /** Always first. The token puts a returning player back in their seat. */
@@ -85,8 +131,11 @@ const isStr = (x: unknown): x is string => typeof x === 'string' && x.length <= 
 
 function profile(x: unknown): Profile | null {
   if (!isObj(x) || !isStr(x.name) || !COLOURS.some((c) => c === x.colour)) return null;
+  const l = x.look === undefined ? PLAIN : isObj(x.look) ? x.look : null;
+  if (!l || !PARTS.every((k) => isInt(l[k]) && Number(l[k]) >= 0 && Number(l[k]) < LOOKS[k].length)) return null;
+  const look = Object.fromEntries(PARTS.map((k) => [k, l[k]])) as Look;
   const name = [...x.name.replace(/[\p{C}\s]+/gu, ' ').trim()].slice(0, NAME_MAX).join('').trim();
-  return name ? { name, colour: x.colour as string } : null;
+  return name ? { name, colour: x.colour as string, look } : null;
 }
 
 function action(x: unknown): Action | null {

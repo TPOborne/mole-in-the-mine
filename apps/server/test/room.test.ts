@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COLOURS, durationOf, parseClientMsg, type ClientMsg } from '@mole/protocol';
+import { CAST, COLOURS, durationOf, LOOKS, PLAIN, parseClientMsg, type ClientMsg } from '@mole/protocol';
 import { AWAY_LIMIT, handle, hostSeat, newRoom, playBot, pointFrom, skipAt, stateFor, syncPresence, type Room } from '../src/room';
 
 let clock = 1_000_000, tokens = 0;
@@ -7,7 +7,7 @@ const env = () => ({ now: clock, rng: Math.random, newToken: () => `secret-${tok
 type Msg = Exclude<ClientMsg, { type: 'hello' | 'point' }>;
 const send = (room: Room, seat: number, msg: Msg) => handle(room, room.seats[seat]?.token ?? null, msg, env());
 const join = (room: Room, name: string, colour: string = COLOURS[room.seats.length]!) =>
-  handle(room, null, { type: 'join', profile: { name, colour } }, env()).token!;
+  handle(room, null, { type: 'join', profile: { name, colour, look: PLAIN } }, env()).token!;
 
 function lobby(...names: string[]) {
   const room = newRoom('ABCD', clock);
@@ -114,6 +114,18 @@ describe('bots', () => {
     expect(room.seats.map((s) => !!s.bot)).toEqual([false, true, false]);
   });
 
+  it('are picked at random from a cast of characters, never twice in a room', () => {
+    expect(new Set(CAST.map((c) => c.name)).size).toBe(CAST.length);
+    const first = new Set(Array.from({ length: 60 }, () => {
+      const room = lobby('Tom');
+      for (let i = 0; i < 9; i++) send(room, 0, { type: 'bot' });
+      expect(new Set(room.seats.map((s) => s.name)).size).toBe(10);
+      expect(new Set(room.seats.map((s) => s.colour)).size).toBe(10);
+      return room.seats[1]!.name;
+    }));
+    expect(first.size).toBeGreaterThan(8);
+  });
+
   it('never become the host', () => {
     const room = withBots();
     join(room, 'Bea');
@@ -151,7 +163,10 @@ describe('messages', () => {
   it('are rebuilt from known fields, and nonsense is refused', () => {
     const ok = (x: unknown) => parseClientMsg(JSON.stringify(x));
     expect(ok({ type: 'join', profile: { name: '  A very\n long name indeed ', colour: COLOURS[0], host: true } }))
-      .toEqual({ type: 'join', profile: { name: 'A very long', colour: COLOURS[0] } });
+      .toEqual({ type: 'join', profile: { name: 'A very long', colour: COLOURS[0], look: PLAIN } });
+    const look = { ...PLAIN, hat: LOOKS.hat.length - 1 }, dressed = (l: unknown) => ok({ type: 'join', profile: { name: 'Tom', colour: COLOURS[0], look: l } });
+    expect(dressed({ ...look, role: 'mole' })).toEqual({ type: 'join', profile: { name: 'Tom', colour: COLOURS[0], look } });
+    for (const bad of [{ ...look, hat: 99 }, { ...look, hat: -1 }, { ...look, hat: 0.5 }, { hat: 1 }, null, 'cap']) expect(dressed(bad)).toBeNull();
     for (const bad of [
       null, 3, {}, { type: 'constructor' }, { type: 'join', profile: { name: ' ', colour: COLOURS[0] } },
       { type: 'join', profile: { name: 'Tom', colour: 'red' } }, { type: 'action', action: { type: 'claim', goal: 'length', v: 'gold' } },

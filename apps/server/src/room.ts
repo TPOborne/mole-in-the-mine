@@ -1,13 +1,15 @@
 import {
-  act, beginPlay, botAct, MAX_PLAYERS, MIN_PLAYERS, newGame, nextRound, RuleError, skipTurn, viewFor,
+  act, beginPlay, botAct, MAX_PLAYERS, MIN_PLAYERS, newGame, nextRound, RuleError, skipTurn, TEMPERS, viewFor,
   type GameEvent, type GameState, type Mode, type Rng, type Step,
 } from '@mole/engine';
-import { COLOURS, durationOf, type ClientMsg, type Profile, type ServerMsg } from '@mole/protocol';
+import { CAST, character, COLOURS, durationOf, PLAIN, type ClientMsg, type Look, type Profile, type ServerMsg } from '@mole/protocol';
 
 /** How long a player can be gone before the host may skip them. */
 export const AWAY_LIMIT = 60_000;
 
-export type Seat = Profile & {
+export type Seat = Omit<Profile, 'look'> & {
+  /** Missing from rooms saved before there were looks. */
+  look?: Look;
   /** Secret. Whoever holds it owns the seat, so it is only ever sent to that player. */
   token: string;
   awaySince: number | null;
@@ -15,7 +17,8 @@ export type Seat = Profile & {
   bot?: true;
 };
 
-const BOT_NAMES = ['Digby', 'Flint', 'Pebble', 'Dusty', 'Nugget', 'Ruby', 'Cole', 'Amber', 'Rocky', 'Slate'];
+/** How this bot plays. */
+export const temperOf = (s: Seat) => TEMPERS[character(s.name)?.temper ?? 'steady'];
 
 /** One room, as saved. Seat order is the clockwise order, and seat numbers are the engine's player numbers. */
 export type Room = {
@@ -92,8 +95,8 @@ function advance(room: Room, { state, events }: Step, { now, rng, pace = 1 }: En
   room.game = state;
   room.lockUntil = now + durationOf(events) * pace;
   // A pause before each move, so that people can follow what the bots are doing.
-  const think = state.acted ? 250 + rng() * 200 : 450 + rng() * 600;
-  room.botAt = state.phase === 'turn' && room.seats[state.cur]!.bot ? room.lockUntil + think * pace : null;
+  const up = room.seats[state.cur]!, think = (state.acted ? 250 + rng() * 200 : 450 + rng() * 600) * temperOf(up).think;
+  room.botAt = state.phase === 'turn' && up.bot ? room.lockUntil + think * pace : null;
   return { events };
 }
 
@@ -101,7 +104,7 @@ function advance(room: Room, { state, events }: Step, { now, rng, pace = 1 }: En
 export function playBot(room: Room, env: Env): Outcome {
   const g = room.game!;
   try {
-    return advance(room, act(g, g.cur, botAct(viewFor(g, g.cur), env.rng), env.rng), env);
+    return advance(room, act(g, g.cur, botAct(viewFor(g, g.cur), env.rng, temperOf(room.seats[g.cur]!)), env.rng), env);
   } catch (e) {
     // This should never happen, but one bad idea from a bot must not freeze the game.
     console.error(e);
@@ -113,7 +116,7 @@ export function playBot(room: Room, env: Env): Outcome {
 export function handle(room: Room, token: string | null, msg: Exclude<ClientMsg, { type: 'hello' | 'point' }>, env: Env): Outcome {
   const { now, rng } = env;
   const seat = seatOf(room, token);
-  const free = ({ name, colour }: Profile, except = -1) => {
+  const free = ({ name, colour }: Pick<Profile, 'name' | 'colour'>, except = -1) => {
     const others = room.seats.filter((_, i) => i !== except);
     check(!others.some((s) => s.name.toLowerCase() === name.toLowerCase()), 'Someone already has that name.');
     check(!others.some((s) => s.colour === colour), 'Someone already has that colour.');
@@ -163,10 +166,11 @@ export function handle(room: Room, token: string | null, msg: Exclude<ClientMsg,
     case 'bot': {
       check(!game, 'You can only add bots in the lobby.');
       check(room.seats.length < MAX_PLAYERS, 'This game is full.');
-      const name = BOT_NAMES.find((n) => !room.seats.some((s) => s.name.toLowerCase() === n.toLowerCase()))!;
-      // Taken from the end of the list, to leave people the colours they are shown first.
-      const colour = COLOURS.findLast((c) => !room.seats.some((s) => s.colour === c))!;
-      room.seats.push({ name, colour, token: env.newToken(), awaySince: null, bot: true });
+      const any = <T>(list: readonly T[]) => list[Math.floor(rng() * list.length)]!;
+      const { name, look } = any(CAST.filter((c) => !room.seats.some((s) => s.name.toLowerCase() === c.name.toLowerCase())));
+      // Leaves people the colours they are shown first, for as long as there are others.
+      const colours = COLOURS.filter((c) => !room.seats.some((s) => s.colour === c)), colour = any(colours.length > 4 ? colours.slice(3) : colours);
+      room.seats.push({ name, colour, look, token: env.newToken(), awaySince: null, bot: true });
       return done;
     }
     case 'remove':
@@ -204,7 +208,7 @@ export function stateFor(room: Room, token: string | null, now: number, events: 
     room: {
       code: room.code,
       mode: room.mode,
-      seats: room.seats.map(({ name, colour, awaySince, bot }) => ({ name, colour, away: awaySince !== null, bot: !!bot })),
+      seats: room.seats.map(({ name, colour, look, awaySince, bot }) => ({ name, colour, look: look ?? PLAIN, away: awaySince !== null, bot: !!bot })),
       you: seat < 0 ? null : seat,
       host: hostSeat(room, now),
       lockMs: Math.max(0, room.lockUntil - now),

@@ -1,10 +1,12 @@
 import { memo, useEffect, useMemo, useRef, type RefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { BoxGeometry, CapsuleGeometry, CylinderGeometry, MeshLambertMaterial, SphereGeometry, Vector3, type Group, type Material, type Mesh } from 'three';
+import type { Look } from '@mole/protocol';
 import { mix } from '../cardArt';
 import { cardShape, LABEL, labelTexture } from './assets';
 import { lookAt, RESTLESS_MS, staresAt, type Waiting } from './gaze';
 import type { Seat } from './layout';
+import { bareHeaded, Beard, Glasses, Hair, Hat, noses, skins } from './Looks';
 import { LEFT, newAct, RIGHT, sampleMood, type Mood } from './moods';
 import { newPose, sample, samplePoint, type Aim, type Motion } from './moves';
 
@@ -13,20 +15,15 @@ import { newPose, sample, samplePoint, type Aim, type Motion } from './moves';
 
 const torso = new CapsuleGeometry(0.74, 0.9, 6, 20);
 const head = new SphereGeometry(0.62, 24, 18);
-const dome = new SphereGeometry(0.64, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2);
-const brim = new CylinderGeometry(0.76, 0.78, 0.1, 28);
-const lamp = new CylinderGeometry(0.17, 0.2, 0.16, 18).rotateX(Math.PI / 2);
 const ball = new SphereGeometry(1, 14, 12);
 const tooth = new BoxGeometry(0.1, 0.17, 0.05);
 const pointer = new CapsuleGeometry(0.085, 0.42, 4, 10);
 const limb = new CylinderGeometry(1, 1, 1, 12);
 
-const skin = new MeshLambertMaterial({ color: '#e9bd93' });
-const nose = new MeshLambertMaterial({ color: '#d99a72' });
 const dark = new MeshLambertMaterial({ color: '#2a1d14' });
 const fur = new MeshLambertMaterial({ color: '#5b4338' }), snout = new MeshLambertMaterial({ color: '#8a6a5a' }), pink = new MeshLambertMaterial({ color: '#f08a9b' });
 const whisker = new MeshLambertMaterial({ color: '#d8c7a2' });
-const glow = new MeshLambertMaterial({ color: '#fff4c2', emissive: '#fff4c2', emissiveIntensity: 0.8 });
+const enamel = new MeshLambertMaterial({ color: '#fff4c2', emissive: '#fff4c2', emissiveIntensity: 0.8 });
 
 const UPPER = 0.85, FORE = 0.85;
 
@@ -68,7 +65,7 @@ export function poseArm(arm: Parts, shoulder: Vector3, hand: Vector3, side: numb
 export const noArm = (): Parts => ({ upper: null, joint: null, fore: null, palm: null, finger: null });
 
 /** An arm whose position is set frame by frame with `poseArm`. */
-export function MovingArm({ parts, sleeve, size = 1 }: { parts: Parts; sleeve: Material; size?: number }) {
+export function MovingArm({ parts, sleeve, skin, size = 1 }: { parts: Parts; sleeve: Material; skin: Material; size?: number }) {
   return <>
     <mesh ref={(m) => { parts.upper = m; }} geometry={limb} material={sleeve} scale={[0.2 * size, 1, 0.2 * size]} castShadow />
     <mesh ref={(m) => { parts.joint = m; }} geometry={ball} material={sleeve} scale={0.2 * size} />
@@ -95,7 +92,7 @@ function Fan({ count, back, group }: { count: number; back: Material[]; group: R
   );
 }
 
-type Props = { seat: Seat; name: string; colour: string; cards: number; active: boolean; away: boolean; back: Material[]; motion: Motion | null; aim: Aim | null;
+type Props = { seat: Seat; name: string; colour: string; look: Look; cards: number; active: boolean; away: boolean; back: Material[]; motion: Motion | null; aim: Aim | null;
   /** This player's number, and how many are at the table. */
   order: number; n: number;
   waiting: Waiting | null;
@@ -111,9 +108,10 @@ export type Gaze = { at: Vector3; until: number };
 const SHOULDER = new Vector3(0.72, 1.12, 0.1), SHOULDER_L = new Vector3(-0.72, 1.12, 0.1), RESTING = RIGHT;
 const ramp = (k: number) => { const c = Math.min(1, Math.max(0, k)); return c * c * (3 - 2 * c); };
 
-export const Avatar = memo(function Avatar({ seat, name, colour, cards, active, away, back, motion, aim, order, n, waiting, focus, gaze, mood, unmask, calm }: Props) {
+export const Avatar = memo(function Avatar({ seat, name, colour, look: style, cards, active, away, back, motion, aim, order, n, waiting, focus, gaze, mood, unmask, calm }: Props) {
   const label = useMemo(() => labelTexture(name, colour, active), [name, colour, active]);
   useEffect(() => () => label.dispose(), [label]);
+  const skin = skins[style.skin]!;
   const [coat, sleeve] = useMemo(() => {
     const c = away ? mix(colour, '#3a332d', 0.25) : colour;
     return [new MeshLambertMaterial({ color: c }), new MeshLambertMaterial({ color: mix(c, '#1c1713', 0.8) })] as const;
@@ -128,7 +126,7 @@ export const Avatar = memo(function Avatar({ seat, name, colour, cards, active, 
   const body = useRef<Group>(null), arm = useMemo(noArm, []), left = useMemo(noArm, []), fan = useRef<Group>(null), act = useMemo(newAct, []), pose = useMemo(newPose, []), moving = useRef(false);
   const home = useMemo(() => RESTING.clone().applyAxisAngle(UP, seat.facing).add(new Vector3(seat.x, 0, seat.z)), [seat]);
   useEffect(() => { poseArm(arm, SHOULDER, RESTING, 1); poseArm(left, SHOULDER_L, LEFT, -1); }, [arm, left]);
-  const face = useRef<Mesh>(null), helmet = useRef<Group>(null), mole = useRef<Group>(null);
+  const face = useRef<Mesh>(null), helmet = useRef<Group>(null), hair = useRef<Group>(null), beard = useRef<Group>(null), mole = useRef<Group>(null);
 
   // Heads turn, blink and fidget in short bursts, so that nothing is drawn in between.
   const headRef = useRef<Group>(null), eyes = useRef<(Mesh | null)[]>([]), invalidate = useThree((s) => s.invalidate);
@@ -191,11 +189,18 @@ export const Avatar = memo(function Avatar({ seat, name, colour, cards, active, 
       // A Mole turns to face you, and off comes the helmet.
       const t = (now - unmask.pop) / 1000, out = t > 0;
       b.rotation.y = seat.facing - toMe * ramp((now - unmask.start) / 700);
+      // Without a hat, it is the hair that turns out to be a disguise.
+      const wig = bareHeaded(style), up = out ? 5 * t - 5 * t * t : 0, away = out ? 1.8 * t : 0, spin = out ? 5 * t : 0;
       if (helmet.current) {
-        helmet.current.position.set(0, 0.2 + (out ? 5 * t - 5 * t * t : 0), -0.1 - (out ? 1.8 * t : 0));
-        helmet.current.rotation.x = -0.3 - (out ? 5 * t : 0);
+        helmet.current.position.set(0, 0.2 + up, -0.1 - away);
+        helmet.current.rotation.x = -0.3 - spin;
         helmet.current.visible = t < 1.4;
       }
+      if (hair.current) {
+        hair.current.visible = wig ? t < 1.4 : !out;
+        if (wig) { hair.current.position.set(0, up, -away); hair.current.rotation.x = -spin; }
+      }
+      if (beard.current) beard.current.visible = !out;
       if (mole.current) {
         mole.current.visible = out;
         mole.current.scale.setScalar(out ? 1 + 0.35 * Math.exp(-6 * t) * Math.cos(t * 16) : 1);
@@ -237,7 +242,10 @@ export const Avatar = memo(function Avatar({ seat, name, colour, cards, active, 
             <mesh ref={face} geometry={head} material={skin} castShadow />
             <mesh ref={(m) => { eyes.current[0] = m; }} geometry={ball} material={dark} position={[-0.21, 0.04, 0.55]} scale={[0.075, 0.1, 0.05]} />
             <mesh ref={(m) => { eyes.current[1] = m; }} geometry={ball} material={dark} position={[0.21, 0.04, 0.55]} scale={[0.075, 0.1, 0.05]} />
-            <mesh geometry={ball} material={nose} position={[0, -0.1, 0.62]} scale={0.1} />
+            <mesh geometry={ball} material={noses[style.skin]!} position={[0, -0.1, 0.62]} scale={0.1} />
+            <group ref={hair}><Hair look={style} /></group>
+            <group ref={beard}><Beard look={style} /></group>
+            <Glasses look={style} />
             {unmask && (
               <group ref={mole} visible={false}>
                 {[-1, 1].map((side) => <group key={side}>
@@ -246,21 +254,19 @@ export const Avatar = memo(function Avatar({ seat, name, colour, cards, active, 
                 </group>)}
                 <mesh geometry={ball} material={snout} position={[0, -0.12, 0.74]} scale={[0.22, 0.17, 0.44]} castShadow />
                 <mesh geometry={ball} material={pink} position={[0, -0.08, 1.17]} scale={[0.15, 0.12, 0.11]} />
-                {[-1, 1].map((side) => <mesh key={side} geometry={tooth} material={glow} position={[side * 0.055, -0.33, 0.93]} />)}
+                {[-1, 1].map((side) => <mesh key={side} geometry={tooth} material={enamel} position={[side * 0.055, -0.33, 0.93]} />)}
               </group>
             )}
             <group ref={helmet} position={[0, 0.2, -0.1]} rotation={[-0.3, 0, 0]}>
-              <mesh geometry={dome} material={coat} castShadow />
-              <mesh geometry={brim} material={sleeve} />
-              <mesh geometry={lamp} material={away ? dark : glow} position={[0, 0.3, 0.62]} />
+              <Hat look={style} main={coat} trim={sleeve} on={!away} />
             </group>
           </group>
         </group>
-        <MovingArm parts={left} sleeve={sleeve} />
-        <MovingArm parts={arm} sleeve={sleeve} />
+        <MovingArm parts={left} sleeve={sleeve} skin={skin} />
+        <MovingArm parts={arm} sleeve={sleeve} skin={skin} />
         <Fan count={cards} back={back} group={fan} />
       </group>
-      <sprite position={[0, 3.32, 0]} scale={[LABEL.w, LABEL.h, 1]} renderOrder={5}>
+      <sprite position={[0, 3.32, 0]} scale={[LABEL.w, LABEL.h, 1]} renderOrder={5} visible={!!name}>
         <spriteMaterial map={label} depthTest={false} transparent opacity={away ? 0.6 : 1} toneMapped={false} />
       </sprite>
     </group>

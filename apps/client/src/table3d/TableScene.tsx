@@ -10,6 +10,7 @@ import {
 import { FINALE, TURNED, type Step } from '../playback';
 import type { Point } from '../useRoom';
 import { Avatar, type Gaze, MovingArm, noArm, poseArm } from './Avatar';
+import { skins } from './Looks';
 import type { Waiting } from './gaze';
 import { reactTo, type Ending, type Mood } from './moods';
 import { aimAt, choreograph, newPose, PAD_SCALE, pileCount, pileHeight, sample, samplePoint, tipped, toolSpot, type Aim, type Motion } from './moves';
@@ -169,7 +170,7 @@ function Flying({ motion, focus }: { motion: Motion; focus: RefObject<Vector3 | 
 
 /** Your own arm, reaching in from the bottom of the screen. */
 const MY_SHOULDER = new Vector3(1.5, 1.4, 12), MY_HAND = new Vector3(0.7, 1.2, 9.6);
-function MyArm({ motion, aim, colour }: { motion: Motion | null; aim: Aim | null; colour: string }) {
+function MyArm({ motion, aim, colour, skin }: { motion: Motion | null; aim: Aim | null; colour: string; skin: Material }) {
   const group = useRef<Group>(null), arm = useMemo(noArm, []), pose = useMemo(newPose, []);
   const sleeve = useMemo(() => lambert(mix(colour, '#1c1713', 0.8)), [colour]);
   useFrame(({ invalidate }) => {
@@ -181,7 +182,7 @@ function MyArm({ motion, aim, colour }: { motion: Motion | null; aim: Aim | null
     }
     if (motion) poseArm(arm, MY_SHOULDER, sample(motion, performance.now(), pose).hand, 1);
   });
-  return <group ref={group} visible={false}><MovingArm parts={arm} sleeve={sleeve} size={1.35} /></group>;
+  return <group ref={group} visible={false}><MovingArm parts={arm} sleeve={sleeve} skin={skin} size={1.35} /></group>;
 }
 
 /** Rubble thrown up as a rockfall lands. */
@@ -341,7 +342,7 @@ function Contents(p: SceneProps) {
     <Targets targets={p.targets} ghost={p.ghost} danger={p.danger} colour={colours[me]!} />
     {motion && <Flying motion={motion} focus={focus} />}
     {motion?.crash && <Crash motion={motion} at={motion.crash} />}
-    <MyArm motion={motion?.player === me ? motion : null} aim={aims.get(me) ?? null} colour={colours[me]!} />
+    <MyArm motion={motion?.player === me ? motion : null} aim={aims.get(me) ?? null} colour={colours[me]!} skin={skins[seats[me]!.look.skin]!} />
 
     <Pile count={game.deckCount} spot={piles.deck} back={back} />
     <Pile count={pileCount(game.discards, game.broken)} spot={piles.discard} back={back} />
@@ -355,7 +356,7 @@ function Contents(p: SceneProps) {
           <mesh geometry={padShape} material={pad} position={[seat.tools.x, -0.02, seat.tools.z]} rotation={[0, seat.facing + Math.PI, 0]} receiveShadow />
           {/* Broken tools face you, not their owner, so you can read them. */}
           {broken.map((t, j) => <Card key={t} svg={cardSVG({ t: 'break', tools: [t] }, '')} spot={toolSpot(seat, game.broken[i]!, t)} y={0.01 + j * 0.004} scale={PAD_SCALE} />)}
-          {i !== me && <Avatar seat={seat} name={seats[i]!.name} colour={colours[i]!} cards={game.handCounts[i]!} active={active} away={seats[i]!.away} back={back} motion={motion?.player === i ? motion : null} aim={aims.get(i) ?? null}
+          {i !== me && <Avatar seat={seat} name={seats[i]!.name} colour={colours[i]!} look={seats[i]!.look} cards={game.handCounts[i]!} active={active} away={seats[i]!.away} back={back} motion={motion?.player === i ? motion : null} aim={aims.get(i) ?? null}
             order={i} n={game.n} waiting={waiting} focus={focus} gaze={cast[i]!.gaze} mood={cast[i]!.mood ?? latest.current?.get(i) ?? null} unmask={cast[i]!.unmask} calm={calm()} />}
         </group>
       );

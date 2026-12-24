@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { act, botAct, goldOdds, newGame, nextRound, suspicion, viewFor, type CardFace, type Mode } from '../src';
+import { act, botAct, edges, goldOdds, newGame, nextRound, suspicion, TEMPERS, viewFor, type CardFace, type Mode } from '../src';
 import { path, seeded, shaft, table } from './helpers';
 
 describe('bots', () => {
@@ -29,6 +29,32 @@ describe('bots', () => {
     expect(botAct(viewFor(s, 0), seeded(1))).toMatchObject({ type: 'dig', cell: { c: 2, r: 1 } });
     s.known[0] = { 1: 'coal' };
     for (let i = 0; i < 30; i++) expect(botAct(viewFor(s, 0), seeded(i))).not.toMatchObject({ cell: { c: 2, r: 1 } });
+  });
+
+  it('do not break anyone’s tools until they have done something to deserve it', () => {
+    const hand: CardFace[] = [{ t: 'break', tools: ['pick'] }, { t: 'rock' }];
+    for (const temper of Object.values(TEMPERS)) for (let i = 0; i < 10; i++) {
+      const s = table(hand);
+      s.hands[0] = s.hands[0]!.slice(0, hand.length);
+      s.log = [{ type: 'dig', p: 1, cell: { c: 2, r: 7 }, e: edges('NS'), dead: false }];
+      expect(botAct(viewFor(s, 0), seeded(i), temper).type).toBe('discard');
+      s.log.push({ type: 'rock', p: 2, cell: { c: 2, r: 7 } }, { type: 'use', p: 2, target: 0, card: 'break', cardTools: ['lamp'], tools: ['lamp'] }, { type: 'use', p: 2, target: 1, card: 'break', cardTools: ['lamp'], tools: ['lamp'] });
+      expect(botAct(viewFor(s, 0), seeded(i), temper)).toMatchObject({ type: 'use', target: 2 });
+    }
+  });
+
+  it('throw a tunnel away rather than lay it where it brings nothing closer', () => {
+    // The start is open on every side, but a card that only runs sideways gets no nearer to the middle goal.
+    const choose = (seed: number, ...hand: CardFace[]) => {
+      const s = table(hand);
+      s.hands[0] = s.hands[0]!.slice(0, hand.length);
+      s.known[0] = { 1: 'gold' };
+      return botAct(viewFor(s, 0), seeded(seed));
+    };
+    for (let i = 0; i < 20; i++) {
+      expect(choose(i, path('EW')).type).toBe('discard');
+      expect(choose(i, path('EW'), path('NS'))).toMatchObject({ type: 'dig', cell: { c: 2, r: 7 } });
+    }
   });
 
   it('catch a liar, and stop believing them', () => {

@@ -17,7 +17,7 @@ const TableScene = lazy(load3D);
 export const preload3D = () => void load3D().catch(() => {});
 
 /** If the 3D table fails to load or draw, carry on with the flat board. */
-class Fallback extends Component<{ onFail: () => void; children: ReactNode }> {
+export class Fallback extends Component<{ onFail: () => void; children: ReactNode }> {
   override state = { failed: false };
   static getDerivedStateFromError = () => ({ failed: true });
   override componentDidCatch(e: unknown) {
