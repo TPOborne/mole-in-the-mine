@@ -10,8 +10,8 @@ RATE = 48000
 # Rumble below this many Hz is removed, and how loud the sound should be in the game (dB).
 # Sounds that play all the time are kept quieter than the big moments.
 SETTINGS = {
-    'place': (55, -19), 'draw': (180, -24), 'discard': (150, -23), 'undo': (180, -24), 'map': (250, -24), 'slide': (160, -24),
-    'break': (120, -17), 'fix': (120, -18), 'rocks': (90, -17), 'gold': (400, -18), 'coal': (35, -15), 'turn': (280, -20), 'point': (100, -19), 'fail': (60, -17),
+    'place': (55, -19), 'draw': (180, -29), 'discard': (150, -23), 'undo': (180, -24), 'map': (250, -24), 'slide': (160, -24),
+    'break': (120, -17), 'fix': (120, -18), 'rocks': (90, -17), 'gold': (400, -18), 'coal': (35, -15), 'turn': (280, -20), 'point': (100, -11), 'fail': (60, -17),
 }
 
 def read(path):
