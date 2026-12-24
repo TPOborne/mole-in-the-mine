@@ -40,7 +40,7 @@ export function RoleReveal({ room, game, api }: Props) {
 export function RoundEnd({ state, game, api }: { state: RoomState; game: PlayerView; api: RoomApi }) {
   const { room } = state, { seats } = room, { result, roles, scores } = game.reveal!;
   const mole = seats[roles.indexOf('mole')]!.name, finder = seats[result.finder]!.name, last = game.round >= 3;
-  const cell = Math.min((((innerHeight < 820 ? 260 : 340) - 40) / 9) * 1.4, (Math.min(innerWidth, 480) - 48) / 5);
+  const cell = Math.min(((Math.min(340, Math.max(150, innerHeight - 490)) - 40) / 9) * 1.4, (Math.min(innerWidth, 480) - 48) / 5);
   const flipped = new Set(state.events.flatMap((e) => (e.type === 'reveal' ? e.goal : [])));
   return <>
     <div className="center scroll">

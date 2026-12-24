@@ -1,4 +1,4 @@
-// Plays one round with three phones (Galaxy S25 Ultra size) against the real server,
+// Plays one round with three different phones against the real server,
 // and checks every message each phone receives for anything it should not know.
 // Usage: node e2e/round.mjs [folder for screenshots]
 import assert from 'node:assert/strict';
@@ -10,6 +10,8 @@ import { chromium } from 'playwright-core';
 
 const PORT = Number(process.env.PORT ?? 8799), URL_ = `http://127.0.0.1:${PORT}`, shots = process.argv[2];
 const NAMES = ['Tom', 'Bea', 'Ben'];
+// Galaxy S25 Ultra, then an iPhone 14 in Safari and a Galaxy S23 in Chrome with their toolbars showing.
+const SCREENS = [{ width: 412, height: 915 }, { width: 390, height: 664 }, { width: 360, height: 647 }];
 const data = mkdtempSync(join(tmpdir(), 'mole-e2e-'));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -28,8 +30,8 @@ try {
     await wait(250);
   }
   browser = await chromium.launch({ channel: 'chrome' });
-  const phones = await Promise.all(NAMES.map(async (name) => {
-    const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const phones = await Promise.all(NAMES.map(async (name, i) => {
+    const ctx = await browser.newContext({ viewport: SCREENS[i], deviceScaleFactor: 2, isMobile: true, hasTouch: true });
     const phone = { name, ctx, page: await ctx.newPage(), frames: [], tokens: new Set(), ids: new Set(), state: null };
     phone.watch = (page) => {
       page.on('pageerror', (e) => problems.push(`${name}: ${e}`));
@@ -72,7 +74,7 @@ try {
 
   for (const phone of phones) await button(phone, 'Reveal my role').click();
   await wait(700);
-  await shot(tom, '4-role');
+  await shot(phones[2], '4-role');
   for (const phone of phones) await button(phone, 'Hide and start').click();
   await tom.page.locator('.scene canvas').waitFor();
 
@@ -187,7 +189,7 @@ try {
 
   await Promise.all(phones.map((p) => p.page.getByText('End of round 1').waitFor()));
   await wait(450);
-  await shot(tom, '8-round-end');
+  await shot(phones[2], '8-round-end');
   assert(await bea.page.getByRole('button', { name: 'Waiting for Tom' }).isDisabled());
   const { result } = tom.state.game.reveal;
 

@@ -1,0 +1,16 @@
+# Mole in the Mine online
+
+| Folder | What it is |
+|---|---|
+| `packages/engine` | The rules, shared by server and page |
+| `packages/protocol` | Messages between them, and move timings |
+| `apps/server` | Rooms, on Cloudflare Workers and Durable Objects |
+| `apps/client` | The page: React, with the 3D table in `src/table3d` |
+
+Run these from the top folder:
+
+- `npm install` once, then `npm run dev` to play at http://127.0.0.1:8787
+- `npm run dev:phone` to also reach it from phones on the same Wi-Fi
+- `npm test` for the unit tests
+- `npm run e2e` to play a round on three phone sizes in Chrome and check for leaked information
+- `npm run deploy` to check everything and put it online (needs `npx wrangler login` first)

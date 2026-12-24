@@ -7,6 +7,7 @@ import { tunnelSVG } from './cardArt';
 import { Join, Lobby } from './Lobby';
 import { Table } from './Table';
 import { RulesSheet, Svg, Toast } from './ui';
+import { useAwake } from './device';
 import { useRoom } from './useRoom';
 import './styles.css';
 
@@ -61,6 +62,7 @@ const Message = ({ title, text, action }: { title: string; text: string; action:
 
 function Room({ code }: { code: string }) {
   const api = useRoom(code), { state, link, error } = api;
+  useAwake(!!state?.game && state.game.phase !== 'gameEnd');
   if (link === 'missing') return <Message title="No game with that code" text="Check the code, or start a new game." action={<a className="btn go" href="/">Back to start</a>} />;
   if (link === 'elsewhere') return <Message title="Open in another tab" text="You’re playing this game somewhere else." action={<button className="btn go" onClick={() => location.reload()}>Play here instead</button>} />;
   if (!state) return <Message title="Joining…" text={link === 'lost' ? 'Can’t reach the game. Still trying.' : `Game ${code}`} action={null} />;
@@ -75,6 +77,7 @@ function Room({ code }: { code: string }) {
       : game.phase === 'turn' || (game.phase === 'roundEnd' && landing) ? <Table state={state} game={game} api={api} />
       : game.phase === 'roundEnd' ? <RoundEnd state={state} game={game} api={api} />
       : <GameEnd room={room} game={game} api={api} />}
+    <div className="upright"><div className="disp">Turn your phone upright</div><div className="sub">The table needs the height.</div></div>
     {link === 'lost' && <span className="pill offline">Reconnecting…</span>}
     {error && <Toast text={error.text} onDone={api.clearError} />}
   </>;

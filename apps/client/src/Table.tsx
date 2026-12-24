@@ -1,10 +1,11 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Component, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { affectedTools, anyBroken, edges, flip, GOALS, handSize, key, legalCells, TOOLS, type Card, type Cell, type GameEvent, type PlayerView, type Tool } from '@mole/engine';
 import type { RoomView } from '@mole/protocol';
 import { Board } from './Board';
 import { cardSVG, goalSVG } from './cardArt';
 import { ICON } from './icons';
 import { Avatar, buzz, ClaimDot, describe, Icon, MODES, Portrait, ROLE_TEXT, RulesSheet, Sheet, Svg, TOOL_NAME } from './ui';
+import { has3D } from './device';
 import { usePlayback } from './playback';
 import type { Region } from './table3d/layout';
 import type { RoomApi, RoomState } from './useRoom';
@@ -14,11 +15,16 @@ const TableScene = lazy(load3D);
 /** Fetch the 3D table while people are still in the lobby. */
 export const preload3D = () => void load3D().catch(() => {});
 
-/** Phones and browsers without WebGL 2 get the flat board instead. */
-const has3D = (() => {
-  let known: boolean | null = null;
-  return () => (known ??= !!document.createElement('canvas').getContext('webgl2'));
-})();
+/** If the 3D table fails to load or draw, carry on with the flat board. */
+class Fallback extends Component<{ onFail: () => void; children: ReactNode }> {
+  override state = { failed: false };
+  static getDerivedStateFromError = () => ({ failed: true });
+  override componentDidCatch(e: unknown) {
+    console.error(e);
+    this.props.onFail();
+  }
+  override render = () => (this.state.failed ? null : this.props.children);
+}
 
 const columns = (n: number) => (n <= 3 ? n : n === 4 ? 2 : n <= 6 ? 3 : Math.ceil(n / 2));
 const LABEL = { break: 'Break', fix: 'Fix', map: 'Map', rock: 'Rockfall' } as const;
@@ -42,6 +48,22 @@ function useFit(n: number) {
     return () => document.body.classList.remove('short');
   }, [fit.short]);
   return fit;
+}
+
+/** True when there is no room for a status bar without shrinking the board noticeably. */
+function useTight(n: number) {
+  const measure = () => {
+    const rows = Math.ceil(n / columns(n)), controls = 24 + 52 + (56 * rows + 8 * (rows - 1)) + 40 + 50 + 52 + 5 * 12;
+    return innerHeight - controls < Math.min(innerWidth, 480);
+  };
+  const [tight, setTight] = useState(measure);
+  useEffect(() => {
+    const update = () => setTight(measure());
+    update();
+    addEventListener('resize', update);
+    return () => removeEventListener('resize', update);
+  }, [n]);
+  return tight;
 }
 
 /** Measures the free space between the controls, where the table goes. */
@@ -73,7 +95,8 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
   const [sheet, setSheet] = useState<SheetName>(null);
   const [eye, setEye] = useState(false);
   const fit = useFit(game.n);
-  const solid = has3D();
+  const [solid, setSolid] = useState(has3D);
+  const tight = useTight(game.n) && solid;
   const [stage, region] = useRegion();
   const markers = useRef(new Map<string, HTMLElement>());
   /** The player's own choice of view, until the next turn. */
@@ -81,8 +104,10 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
   useEffect(() => {
     if (!solid) return;
     document.body.classList.add('solid');
-    return () => document.body.classList.remove('solid');
-  }, [solid]);
+    document.body.classList.toggle('tight', tight);
+    return () => document.body.classList.remove('solid', 'tight');
+  }, [solid, tight]);
+  const brief = solid ? tight : fit.short;
 
   // `game` is the true state, which decides what you may do. `table` is what has visibly happened so far.
   const { table, step, landed } = usePlayback(state, game, (e) => {
@@ -173,10 +198,10 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
   return <>
     <div className="topbar">
       <button className="ib" aria-label="Menu" onClick={() => setSheet({ type: 'menu' })}><Icon name="menu" /></button>
-      <div className="ttl">
+      <button className="ttl" aria-label="See this round’s moves" onClick={() => setSheet({ type: 'log' })}>
         <b><span className="tn">{table.cur === me ? 'Your turn' : `${waitingFor.name}’s turn`}</span><span className="deck" aria-label={`${table.deckCount} cards left`}><i />{table.deckCount}</span></b>
-        <span className={fit.short && warn ? 'warn' : ''}>{fit.short ? status : `Round ${game.round} of 3 · ${table.deckCount ? `${table.deckCount} cards left to draw` : 'no cards left to draw'}`}</span>
-      </div>
+        <span className={brief && warn ? 'warn' : ''}>{brief ? status : `Round ${game.round} of 3 · ${table.deckCount ? `${table.deckCount} cards left to draw` : 'no cards left to draw'}`}</span>
+      </button>
       <button className={`ib${eye ? ' down' : ''}`} aria-label="Hold to see your role" onContextMenu={(e) => e.preventDefault()}
         onPointerDown={(e) => { e.preventDefault(); setEye(true); }} onPointerUp={() => setEye(false)} onPointerLeave={() => setEye(false)} onPointerCancel={() => setEye(false)}>
         <Icon name="eye" />
@@ -203,10 +228,10 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
     {solid ? (
       <div className="stage" ref={stage}>
         {region && (
-          <Suspense>
+          <Fallback onFail={() => setSolid(false)}><Suspense>
             <TableScene game={table} seats={seats} region={region} close={close} targets={targetCells} ghost={ghost} danger={card?.t === 'rock'}
               step={step} tappable={tappable} onCell={tapped} markers={markers} />
-          </Suspense>
+          </Suspense></Fallback>
         )}
         <div className="spots">
           {tappable.map((cell) => {
@@ -225,10 +250,7 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
       </div>
     )}
 
-    <div className="statusrow">
-      <button className={`status${warn ? ' warn' : ''}`} onClick={() => setSheet({ type: 'log' })}><Icon name={warn ? 'warn' : 'info'} /><span>{status}</span></button>
-      {solid && <button className="view" aria-label={close ? 'See the whole table' : 'Look closer at the board'} onClick={() => setView(!close)}><Icon name={close ? 'zoomout' : 'zoomin'} /></button>}
-    </div>
+    <button className={`status${warn ? ' warn' : ''}`} onClick={() => setSheet({ type: 'log' })}><Icon name={warn ? 'warn' : 'info'} /><span>{status}</span></button>
 
     <div className={`hand${card ? ' has' : ''}${myTurn && game.acted ? ' done' : ''}`} style={{ gridTemplateColumns: `repeat(${slots},calc((100% - 40px) / 6))` }}>
       {hand.map((c) => (
@@ -240,7 +262,12 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
       {Array.from({ length: Math.max(0, slots - hand.length) }, (_, i) => <div key={i} className="slot" />)}
     </div>
 
-    {actions()}
+    {solid ? (
+      <div className="withview">
+        {actions()}
+        <button className="view" aria-label={close ? 'See the whole table' : 'Look closer at the board'} onClick={() => setView(!close)}><Icon name={close ? 'zoomout' : 'zoomin'} /></button>
+      </div>
+    ) : actions()}
 
     {eye && <div className={`peekrole ${game.role === 'mole' ? 'sab' : 'miner'}`}><Portrait role={game.role} />{ROLE_TEXT[game.role][0]}</div>}
     {sheet?.type === 'peek' && game.known[sheet.goal] && peek(sheet.goal)}

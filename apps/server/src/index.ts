@@ -13,6 +13,8 @@ const KEEP_FOR = 24 * 60 * 60_000;
 
 const rng: Rng = () => crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32;
 const OPEN = 1;
+/** Ten players, with room for reloads and people still looking at the join screen. */
+const MAX_SOCKETS = 40;
 
 export class RoomObject extends DurableObject<Bindings> {
   private room: Room | null = null;
@@ -36,6 +38,7 @@ export class RoomObject extends DurableObject<Bindings> {
   }
 
   override async fetch(): Promise<Response> {
+    if (this.sockets().length >= MAX_SOCKETS) return new Response('Too many connections', { status: 429 });
     const { 0: client, 1: server } = new WebSocketPair();
     if (this.room) {
       this.ctx.acceptWebSocket(server);

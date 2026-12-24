@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, type RefObject } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { DodecahedronGeometry, MeshBasicMaterial, MeshLambertMaterial, PCFShadowMap, Vector3, type Group, type Material, type Mesh, type PerspectiveCamera } from 'three';
 import { GOALS, key, TOOLS, type Cell, type Edges, type GoalKind, type PlayerView } from '@mole/engine';
@@ -283,16 +283,50 @@ function Contents(p: SceneProps) {
   </>;
 }
 
+/**
+ * Watches how fast this device draws while cards are moving, and lowers the resolution if it
+ * struggles. Also redraws after the browser has thrown the picture away, as iPhones do in the background.
+ */
+function Quality({ busy, onSlow }: { busy: boolean; onSlow: () => void }) {
+  const { gl, invalidate } = useThree(), slow = useRef({ last: 0, total: 0, frames: 0 });
+  useEffect(() => {
+    slow.current.last = 0;
+  }, [busy]);
+  useFrame(() => {
+    const s = slow.current, now = performance.now();
+    if (busy && s.last) {
+      s.total += Math.min(200, now - s.last);
+      if (++s.frames === 45) {
+        if (s.total / s.frames > 30) onSlow();
+        s.total = s.frames = 0;
+      }
+    }
+    s.last = busy ? now : 0;
+  });
+  useEffect(() => {
+    const redraw = () => invalidate(), el = gl.domElement;
+    el.addEventListener('webglcontextrestored', redraw);
+    document.addEventListener('visibilitychange', redraw);
+    return () => {
+      el.removeEventListener('webglcontextrestored', redraw);
+      document.removeEventListener('visibilitychange', redraw);
+    };
+  }, [gl, invalidate]);
+  return null;
+}
+
 export default function TableScene(props: SceneProps) {
   // Seats arrive as a new list with every message; keep the old one while nothing in it has changed.
+  const [sharpness, setSharpness] = useState(2);
   const seatsKey = JSON.stringify(props.seats);
   const seats = useMemo(() => props.seats, [seatsKey]);
   // Fade the scene out behind the controls, so that nobody's head shows through the header.
-  const { top, bottom } = props.region, fade = `linear-gradient(transparent ${top - 48}px,#000 ${top}px,#000 ${bottom}px,transparent ${bottom + 48}px)`;
+  const { top, bottom } = props.region, fade = `linear-gradient(transparent ${top - 48}px,#000 ${top}px,#000 ${bottom}px,transparent ${bottom + 10}px)`;
   return (
-    <div className="scene" aria-hidden="true" style={{ maskImage: fade }}>
+    <div className="scene" aria-hidden="true" style={{ width: props.region.width, height: props.region.height, maskImage: fade, WebkitMaskImage: fade }}>
       {/* Draws only when something changes, which keeps phones cool. */}
-      <Canvas frameloop="demand" flat dpr={[1, 2]} shadows={{ type: PCFShadowMap }} camera={{ fov: FOV, near: 1, far: 160 }} gl={{ antialias: true, alpha: true }}>
+      <Canvas frameloop="demand" flat dpr={[1, sharpness]} shadows={{ type: PCFShadowMap }} camera={{ fov: FOV, near: 1, far: 160 }} gl={{ antialias: true, alpha: true }}>
+        <Quality busy={!!props.step} onSlow={() => setSharpness((d) => Math.max(1, d - 0.5))} />
         <Contents {...props} seats={seats} />
       </Canvas>
     </div>
