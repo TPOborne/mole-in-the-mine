@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'vitest';
+import { COLOURS, durationOf, parseClientMsg, type ClientMsg } from '@mole/protocol';
+import { AWAY_LIMIT, handle, hostSeat, newRoom, skipAt, stateFor, syncPresence, type Room } from '../src/room';
+
+let clock = 1_000_000, tokens = 0;
+const env = () => ({ now: clock, rng: Math.random, newToken: () => `secret-${tokens++}` });
+type Msg = Exclude<ClientMsg, { type: 'hello' }>;
+const send = (room: Room, seat: number, msg: Msg) => handle(room, room.seats[seat]?.token ?? null, msg, env());
+const join = (room: Room, name: string, colour: string = COLOURS[room.seats.length]!) =>
+  handle(room, null, { type: 'join', profile: { name, colour } }, env()).token!;
+
+function lobby(...names: string[]) {
+  const room = newRoom('ABCD', clock);
+  names.forEach((n) => join(room, n));
+  return room;
+}
+function playing() {
+  const room = lobby('Tom', 'Bea', 'Ben');
+  send(room, 0, { type: 'start' });
+  room.seats.forEach((_, i) => send(room, i, { type: 'action', action: { type: 'ready' } }));
+  return room;
+}
+const leaveOnly = (room: Room, ...here: number[]) => syncPresence(room, new Set(here.map((i) => room.seats[i]!.token)), clock);
+
+describe('lobby', () => {
+  it('keeps names and colours unique, and the size to 10', () => {
+    const room = lobby('Tom');
+    expect(() => join(room, 'tom')).toThrow(/name/);
+    expect(() => join(room, 'Bea', COLOURS[0])).toThrow(/colour/);
+    for (let i = 1; i < 10; i++) join(room, `P${i}`);
+    expect(() => join(room, 'Extra', COLOURS[0])).toThrow(/full/);
+  });
+
+  it('lets only the host choose the mode, remove players and start with 3 or more', () => {
+    const room = lobby('Tom', 'Bea');
+    expect(() => send(room, 1, { type: 'mode', mode: 'wild' })).toThrow(/host/);
+    expect(() => send(room, 0, { type: 'start' })).toThrow(/at least 3/);
+    join(room, 'Ben');
+    expect(() => send(room, 1, { type: 'start' })).toThrow(/host/);
+    send(room, 0, { type: 'mode', mode: 'calm' });
+    send(room, 0, { type: 'start' });
+    expect(room.game).toMatchObject({ mode: 'calm', n: 3 });
+    expect(() => join(room, 'Late')).toThrow(/started/);
+  });
+
+  it('hands the lobby to someone else if the host leaves', () => {
+    const room = lobby('Tom', 'Bea');
+    send(room, 0, { type: 'leave' });
+    expect(room.seats[hostSeat(room, clock)]!.name).toBe('Bea');
+  });
+});
+
+describe('playing', () => {
+  it('makes the next action wait until the card has landed', () => {
+    const room = playing(), cur = room.game!.cur;
+    const { events } = send(room, cur, { type: 'action', action: { type: 'discard', card: room.game!.hands[cur]![0]!.id } });
+    expect(() => send(room, cur, { type: 'action', action: { type: 'endTurn' } })).toThrow(/Wait/);
+    clock += durationOf(events);
+    send(room, cur, { type: 'action', action: { type: 'endTurn' } });
+    expect(room.game!.cur).toBe((cur + 1) % 3);
+  });
+
+  it('keeps an absent player’s seat, and lets the host skip them after a minute', () => {
+    const room = playing();
+    room.game!.cur = 1;
+    const hand = room.game!.hands[1];
+    leaveOnly(room, 0, 2);
+    expect(() => send(room, 0, { type: 'skip' })).toThrow(/minute/);
+    syncPresence(room, new Set(room.seats.map((s) => s.token)), clock);
+    expect(skipAt(room)).toBeNull();
+    expect(stateFor(room, room.seats[1]!.token, clock)).toMatchObject({ room: { you: 1 }, game: { hand } });
+
+    leaveOnly(room, 0, 2);
+    clock += AWAY_LIMIT;
+    expect(() => send(room, 2, { type: 'skip' })).toThrow(/host/);
+    send(room, 0, { type: 'skip' });
+    expect(room.game!.cur).toBe(2);
+  });
+
+  it('lets the next player stand in for an absent host', () => {
+    const room = playing();
+    room.game!.cur = 0;
+    leaveOnly(room, 1, 2);
+    expect(hostSeat(room, clock)).toBe(0);
+    clock += AWAY_LIMIT;
+    expect(hostSeat(room, clock)).toBe(1);
+    send(room, 1, { type: 'skip' });
+    expect(room.game!.cur).toBe(1);
+  });
+});
+
+describe('messages', () => {
+  it('never include seat tokens, or any game for someone who has not joined', () => {
+    const room = playing();
+    const mine = JSON.stringify(stateFor(room, room.seats[0]!.token, clock));
+    expect(mine).not.toContain('secret-');
+    expect(stateFor(room, null, clock, [{ type: 'discard', p: 0 }])).toMatchObject({ game: null, events: [], room: { you: null } });
+  });
+
+  it('are rebuilt from known fields, and nonsense is refused', () => {
+    const ok = (x: unknown) => parseClientMsg(JSON.stringify(x));
+    expect(ok({ type: 'join', profile: { name: '  A very\n long name indeed ', colour: COLOURS[0], host: true } }))
+      .toEqual({ type: 'join', profile: { name: 'A very long', colour: COLOURS[0] } });
+    for (const bad of [
+      null, 3, {}, { type: 'constructor' }, { type: 'join', profile: { name: ' ', colour: COLOURS[0] } },
+      { type: 'join', profile: { name: 'Tom', colour: 'red' } }, { type: 'action', action: { type: 'claim', goal: 'length', v: 'gold' } },
+      { type: 'action', action: { type: 'dig', card: '1-1', cell: null, flipped: false } },
+    ]) expect(ok(bad)).toBeNull();
+    expect(parseClientMsg('{')).toBeNull();
+    expect(parseClientMsg(' '.repeat(2000))).toBeNull();
+  });
+});

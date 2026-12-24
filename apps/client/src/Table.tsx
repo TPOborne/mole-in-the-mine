@@ -1,0 +1,259 @@
+import { useEffect, useRef, useState } from 'react';
+import { affectedTools, anyBroken, edges, flip, GOALS, handSize, key, legalCells, TOOLS, type Card, type PlayerView, type Tool } from '@mole/engine';
+import type { RoomView } from '@mole/protocol';
+import { Board } from './Board';
+import { cardSVG, goalSVG } from './cardArt';
+import { ICON } from './icons';
+import { Avatar, buzz, ClaimDot, describe, Icon, MODES, Portrait, ROLE_TEXT, RulesSheet, Sheet, Svg, TOOL_NAME } from './ui';
+import type { RoomApi, RoomState } from './useRoom';
+
+const columns = (n: number) => (n <= 3 ? n : n === 4 ? 2 : n <= 6 ? 3 : Math.ceil(n / 2));
+const LABEL = { break: 'Break', fix: 'Fix', map: 'Map', rock: 'Rockfall' } as const;
+
+/** The board fills the width; on short screens it shrinks to fit. */
+function useFit(n: number) {
+  const measure = () => {
+    const w = Math.min(innerWidth, 480), h = innerHeight, rows = Math.ceil(n / columns(n)), short = h < 820;
+    const fixed = 24 + 52 + (56 * rows + 8 * (rows - 1)) + 50 + 52 + (short ? 4 * 8 : 40 + 5 * 16);
+    return { short, cell: Math.max(28, Math.min((w - 40) / 5, ((h - fixed - 32) / 9) * 1.4)) };
+  };
+  const [fit, setFit] = useState(measure);
+  useEffect(() => {
+    const update = () => setFit(measure());
+    update();
+    addEventListener('resize', update);
+    return () => removeEventListener('resize', update);
+  }, [n]);
+  useEffect(() => {
+    document.body.classList.toggle('short', fit.short);
+    return () => document.body.classList.remove('short');
+  }, [fit.short]);
+  return fit;
+}
+
+type SheetName = { type: 'peek'; goal: number } | { type: 'menu' | 'rules' | 'log' } | null;
+
+export function Table({ state, game, api }: { state: RoomState; game: PlayerView; api: RoomApi }) {
+  const { room, events } = state, { seats } = room, me = game.me;
+  const [sel, setSel] = useState<string | null>(null);
+  const [flipped, setFlipped] = useState(false);
+  const [sheet, setSheet] = useState<SheetName>(null);
+  const [eye, setEye] = useState(false);
+  const fit = useFit(game.n);
+
+  const over = game.phase !== 'turn', myTurn = !over && game.cur === me, canPlay = myTurn && !game.acted;
+  const card = game.hand.find((c) => c.id === sel) ?? null;
+  const jammed = anyBroken(game.broken[me]!);
+
+  // React once to each message: feel the moves, and show what your Map found.
+  const seen = useRef<RoomState | null>(null);
+  useEffect(() => {
+    if (seen.current === state) return;
+    seen.current = state;
+    for (const e of events) {
+      if (e.type === 'dig' || e.type === 'rock' || e.type === 'use' || e.type === 'claim') buzz(12);
+      if (e.type === 'reveal') buzz([20, 40, 20]);
+      if (e.type === 'turn' && e.p === me) buzz(30);
+      if (e.type === 'map' && e.p === me) setSheet({ type: 'peek', goal: e.goal });
+      if (e.type === 'undo' && e.p === me) {
+        setSel(null);
+        setFlipped(false);
+      }
+      if (e.type === 'turn') setSheet((s) => (s?.type === 'peek' ? null : s));
+    }
+  }, [state, events, me]);
+
+  const targets = new Set<string>(), players = new Map<number, Tool[]>();
+  if (card && canPlay) {
+    if (card.t === 'path' && !jammed) legalCells(game.board, flipped ? flip(card.e) : card.e).forEach((c) => targets.add(key(c)));
+    if (card.t === 'rock') Object.entries(game.board).forEach(([k, x]) => x.kind === 'path' && targets.add(k));
+    if (card.t === 'map') GOALS.forEach((g) => targets.add(key(g)));
+    seats.forEach((_, p) => {
+      const tools = affectedTools(card, p, me, game.broken);
+      if (tools.length) players.set(p, tools);
+    });
+  }
+
+  const select = (c: Card) => {
+    if (c.id === sel) return;
+    setSel(c.id);
+    setFlipped(false);
+  };
+  const tapCell = (k: string, goal: number) => {
+    if (!card) {
+      if (myTurn && goal >= 0 && game.known[goal]) setSheet({ type: 'peek', goal });
+      return;
+    }
+    if (!targets.has(k)) return;
+    const [c, r] = k.split(',').map(Number) as [number, number];
+    if (card.t === 'path') api.act({ type: 'dig', card: card.id, cell: { c, r }, flipped });
+    if (card.t === 'rock') api.act({ type: 'rock', card: card.id, cell: { c, r } });
+    if (card.t === 'map') api.act({ type: 'map', card: card.id, goal });
+  };
+
+  const waitingFor = seats[game.cur]!;
+  const [status, warn] = ((): [string, boolean?] => {
+    if (over) return [game.reveal?.result.winner === 'miners' ? 'The tunnel broke through to the gold!' : game.reveal?.result.why === 'coal' ? 'The tunnel hit coal!' : 'The cards have run out'];
+    if (game.acted && myTurn) return [game.canUndo ? 'Undo, or end your turn' : 'End your turn when you’re ready'];
+    if (!card || !canPlay) {
+      const last = game.log.map((e) => describe(e, seats, me)).filter(Boolean).at(-1);
+      if (canPlay) return [Object.keys(game.known).length ? 'Pick a card · tap a goal you checked to claim' : last ? `${last} · pick a card` : 'Pick a card to play'];
+      if (waitingFor.away) return [`${waitingFor.name} has lost connection`, true];
+      return [last ?? `${waitingFor.name} goes first`];
+    }
+    if (card.t === 'path') {
+      if (jammed) return ['Your tools are broken · you can’t dig', true];
+      return targets.size ? ['Tap a glowing spot to dig'] : ['Nothing fits · try Rotate or discard it', true];
+    }
+    if (card.t === 'rock') return targets.size ? ['Rockfall · tap a tunnel to collapse it'] : ['No tunnels to collapse yet', true];
+    if (card.t === 'map') return ['Map · tap a goal card to peek'];
+    return players.size ? [card.t === 'break' ? 'Break · tap a player' : 'Fix · tap a player'] : ['Nobody to target · discard it', true];
+  })();
+
+  const dug = events.find((e) => e.type === 'dig'), used = events.find((e) => e.type === 'use');
+  const drew = events.some((e) => e.type === 'draw' && e.p === me) ? game.hand.at(-1)?.id : undefined;
+  const slots = handSize(game.n);
+
+  return <>
+    <div className="topbar">
+      <button className="ib" aria-label="Menu" onClick={() => setSheet({ type: 'menu' })}><Icon name="menu" /></button>
+      <div className="ttl">
+        <b><span className="tn">{over ? 'Round over' : myTurn ? 'Your turn' : `${waitingFor.name}’s turn`}</span><span className="deck" aria-label={`${game.deckCount} cards left`}><i />{game.deckCount}</span></b>
+        <span className={fit.short && warn ? 'warn' : ''}>{fit.short ? status : `Round ${game.round} of 3 · ${game.deckCount ? `${game.deckCount} cards left to draw` : 'no cards left to draw'}`}</span>
+      </div>
+      <button className={`ib${eye ? ' down' : ''}`} aria-label="Hold to see your role" onContextMenu={(e) => e.preventDefault()}
+        onPointerDown={(e) => { e.preventDefault(); setEye(true); }} onPointerUp={() => setEye(false)} onPointerLeave={() => setEye(false)} onPointerCancel={() => setEye(false)}>
+        <Icon name="eye" />
+      </button>
+    </div>
+
+    <div className={`players${canPlay && (card?.t === 'break' || card?.t === 'fix') ? ' choosing' : ''}`} style={{ gridTemplateColumns: `repeat(${columns(game.n)},minmax(0,1fr))` }}>
+      {seats.map((s, p) => (
+        <button key={p} data-p={p} className={`pt${p === game.cur ? ' cur' : ''}${players.has(p) ? ' tg' : ''}${s.away ? ' away' : ''}`}
+          style={{ '--pc': s.colour, '--rc': card?.t === 'break' ? 'var(--red)' : 'var(--green)' }}
+          onClick={() => card && players.has(p) && api.act({ type: 'use', card: card.id, target: p })}>
+          <Avatar seat={s} />
+          <span className="n">{p === me ? 'You' : s.name}</span>
+          <span className="pips" hidden={game.mode === 'calm'}>
+            {TOOLS.map((t) => {
+              const broken = game.broken[p]![t], fresh = used?.type === 'use' && used.target === p && used.tools.includes(t);
+              return <span key={t} className={`${broken ? 'x' : ''}${fresh ? (broken ? ' pop' : ' fixed') : ''}`} aria-label={`${TOOL_NAME[t]}${broken ? ' broken' : ''}`}><Svg html={ICON[t]} /></span>;
+            })}
+          </span>
+        </button>
+      ))}
+    </div>
+
+    <div className="felt">
+      <Board game={game} seats={seats} targets={targets} danger={card?.t === 'rock'} onCell={tapCell} style={{ '--cw': `${fit.cell.toFixed(2)}px` }}
+        ghost={card?.t === 'path' ? { e: flipped ? flip(card.e) : card.e, dead: card.dead } : null}
+        flipped={new Set(events.flatMap((e) => (e.type === 'reveal' ? e.goal : [])))}
+        dropped={dug?.type === 'dig' ? key(dug.cell) : null} />
+    </div>
+
+    <button className={`status${warn ? ' warn' : ''}`} onClick={() => setSheet({ type: 'log' })}><Icon name={warn ? 'warn' : 'info'} /><span>{status}</span></button>
+
+    <div className={`hand${card ? ' has' : ''}${myTurn && game.acted ? ' done' : ''}`} style={{ gridTemplateColumns: `repeat(${Math.max(slots, 6)},minmax(0,1fr))` }}>
+      {game.hand.map((c) => (
+        <button key={c.id} data-card={c.id} aria-pressed={c.id === sel} aria-label={`${c.t === 'path' ? (c.dead ? 'Dead end' : 'Tunnel') : LABEL[c.t]} card`}
+          className={`card${c.id === sel ? ' sel' : ''}${c.id === sel && flipped ? ' turned' : ''}${c.id === drew ? ' new' : ''}`} onClick={() => select(c)}>
+          <Svg html={cardSVG(c, seats[me]!.colour)} />
+        </button>
+      ))}
+      {Array.from({ length: Math.max(0, slots - game.hand.length) }, (_, i) => <div key={i} className="slot" />)}
+    </div>
+
+    {actions()}
+
+    {eye && <div className={`peekrole ${game.role === 'mole' ? 'sab' : 'miner'}`}><Portrait role={game.role} />{ROLE_TEXT[game.role][0]}</div>}
+    {sheet?.type === 'peek' && game.known[sheet.goal] && !(api.locked && events.some((e) => e.type === 'map')) && peek(sheet.goal)}
+    {sheet?.type === 'rules' && <RulesSheet onClose={() => setSheet(null)} />}
+    {sheet?.type === 'menu' && <Menu room={room} game={game} api={api} onRules={() => setSheet({ type: 'rules' })} onClose={() => setSheet(null)} />}
+    {sheet?.type === 'log' && log()}
+  </>;
+
+  function actions() {
+    // The round is over and its last card is still landing.
+    if (over) return <div className="actions one"><button className="btn" disabled>Round over</button></div>;
+    if (!myTurn && room.host === me && room.skipMs !== null) return <SkipButton key={room.skipMs} ms={room.skipMs} label={`Skip ${waitingFor.name}`} api={api} />;
+    if (myTurn && game.acted) {
+      const end = <button className="btn go" data-act="end" onClick={() => api.act({ type: 'endTurn' })}>End turn</button>;
+      return game.canUndo
+        ? <div className="split"><button className="btn" data-act="undo" onClick={() => api.act({ type: 'undo' })}><Icon name="undo" />Undo</button>{end}</div>
+        : <div className="actions one">{end}</div>;
+    }
+    return (
+      <div className="actions">
+        <button className="btn" data-act="rot" disabled={card?.t !== 'path'} onClick={() => setFlipped(!flipped)}><Icon name="rot" />Rotate</button>
+        <button className={`btn${card && canPlay ? ' red' : ''}`} data-act="discard" disabled={!card || !canPlay} onClick={() => card && api.act({ type: 'discard', card: card.id })}><Icon name="bin" />Discard</button>
+      </div>
+    );
+  }
+
+  function peek(goal: number) {
+    const v = game.known[goal]!, close = () => setSheet(null);
+    const claim = (say: 'gold' | 'coal') => { api.act({ type: 'claim', goal, v: say }); close(); };
+    return (
+      <Sheet>
+        <div className="peek">
+          <Svg html={goalSVG(v, v === 'gold' ? edges('NESW') : edges('NW'))} />
+          <div><h2>{v === 'gold' ? 'That’s the gold' : 'That’s coal'}</h2><p>Only you know this. Tell the table what you saw — truthfully or not.</p></div>
+        </div>
+        <div className="actions">
+          {(['gold', 'coal'] as const).map((say) => (
+            <button key={say} className="btn go" data-claim={say} onClick={() => claim(say)}><ClaimDot v={say} colour={seats[me]!.colour} />Claim {say}</button>
+          ))}
+        </div>
+        <button className="btn ghost" onClick={close}>Don’t claim (you can tap this goal later)</button>
+      </Sheet>
+    );
+  }
+
+  function log() {
+    const lines = game.log.flatMap((e, i) => {
+      const text = describe(e, seats, me);
+      return text && 'p' in e ? [{ i, text, p: e.p }] : [];
+    }).slice(-30).reverse();
+    return (
+      <Sheet onClose={() => setSheet(null)}>
+        <h2>This round</h2>
+        <div className="log">
+          {lines.length ? lines.map((l) => <div key={l.i}><Avatar seat={seats[l.p]!} className="s" /><span>{l.text}</span></div>) : <p>Nobody has played yet.</p>}
+        </div>
+        <button className="btn go" onClick={() => setSheet(null)}>Back to game</button>
+      </Sheet>
+    );
+  }
+}
+
+/** Counts down until the host may move the game on without someone. */
+export function SkipButton({ ms, label, api }: { ms: number; label: string; api: RoomApi }) {
+  const [end] = useState(() => performance.now() + ms);
+  const [left, setLeft] = useState(ms);
+  useEffect(() => {
+    const t = window.setInterval(() => setLeft(end - performance.now()), 250);
+    return () => window.clearInterval(t);
+  }, [end]);
+  return (
+    <div className="actions one">
+      <button className="btn go" disabled={left > 0} onClick={() => api.send({ type: 'skip' })}>{label}{left > 0 ? ` in ${Math.ceil(left / 1000)} s` : ''}</button>
+    </div>
+  );
+}
+
+function Menu({ room, game, api, onRules, onClose }: { room: RoomView; game: PlayerView; api: RoomApi; onRules: () => void; onClose: () => void }) {
+  const [armed, setArmed] = useState(false);
+  return (
+    <Sheet onClose={onClose}>
+      <h2>Game {room.code}</h2>
+      <p>Mode: {MODES.find(([k]) => k === game.mode)![1]}</p>
+      <button className="lrow" onClick={onRules}><Icon name="book" />How to play</button>
+      {room.host === game.me && (
+        <button className={`lrow red${armed ? ' arm' : ''}`} onClick={() => (armed ? api.send({ type: 'lobby' }) : setArmed(true))}>
+          <Icon name="door" />{armed ? 'Tap again to end it for everyone' : 'End game'}
+        </button>
+      )}
+      <button className="btn go" onClick={onClose}>Back to game</button>
+    </Sheet>
+  );
+}

@@ -8,7 +8,10 @@
   ],
   "scripts": {
     "test": "npm test --workspaces --if-present",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "dev": "npm run build -w @mole/client && npm run dev -w @mole/server",
+    "e2e": "npm run build -w @mole/client && npm run e2e -w @mole/client",
+    "dev:phone": "npm run build -w @mole/client && npm run dev:phone -w @mole/server"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

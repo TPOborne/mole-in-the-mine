@@ -1,0 +1,104 @@
+import { useState, type CSSProperties } from 'react';
+import type { PlayerView } from '@mole/engine';
+import type { RoomView } from '@mole/protocol';
+import { Board } from './Board';
+import { SkipButton } from './Table';
+import { Avatar, Portrait, ROLE_TEXT } from './ui';
+import type { RoomApi, RoomState } from './useRoom';
+
+type Props = { room: RoomView; game: PlayerView; api: RoomApi };
+
+export function RoleReveal({ room, game, api }: Props) {
+  const [shown, setShown] = useState(false);
+  const me = room.seats[game.me]!, [title, text] = ROLE_TEXT[game.role];
+  const waiting = room.seats.filter((_, i) => !game.ready[i]).map((s) => s.name);
+  const ready = game.ready[game.me];
+  return <>
+    <div className="center">
+      <div className="eyebrow">Round {game.round} of 3 · {room.seats[game.first]!.name} goes first</div>
+      <div className="disp">{ready ? 'Waiting for the others' : shown ? `${me.name}, you are` : 'Your secret role'}</div>
+      <div className={`flip${shown && !ready ? ' on' : ''}`}>
+        <div className="in">
+          <div className="face back" />
+          <div className={`face front ${game.role === 'mole' ? 'sab' : 'miner'}`}>
+            {shown && <><i className="band" style={{ background: me.colour }} /><Portrait role={game.role} /><b>{title}</b><small>{text}</small></>}
+          </div>
+        </div>
+      </div>
+      <div className="sub">{ready ? `Still looking: ${waiting.join(', ')}` : shown ? 'Keep it to yourself.' : 'Make sure nobody else can see your screen.'}</div>
+    </div>
+    <div className="foot">
+      {ready && room.host === game.me && room.skipMs !== null
+        ? <SkipButton key={room.skipMs} ms={room.skipMs} label="Start without them" api={api} />
+        : ready ? <button className="btn" disabled>Ready</button>
+        : shown ? <button className="btn go" onClick={() => api.act({ type: 'ready' })}>Hide and start</button>
+        : <button className="btn go" onClick={() => setShown(true)}>Reveal my role</button>}
+    </div>
+  </>;
+}
+
+export function RoundEnd({ state, game, api }: { state: RoomState; game: PlayerView; api: RoomApi }) {
+  const { room } = state, { seats } = room, { result, roles, scores } = game.reveal!;
+  const mole = seats[roles.indexOf('mole')]!.name, finder = seats[result.finder]!.name, last = game.round >= 3;
+  const cell = Math.min((((innerHeight < 820 ? 260 : 340) - 40) / 9) * 1.4, (Math.min(innerWidth, 480) - 48) / 5);
+  const flipped = new Set(state.events.flatMap((e) => (e.type === 'reveal' ? e.goal : [])));
+  return <>
+    <div className="center scroll">
+      <div className="eyebrow">End of round {game.round}</div>
+      <div className="disp">{result.winner === 'miners' ? 'Gold found!' : `${mole} was the Mole`}</div>
+      <div className="sub">
+        {result.winner === 'miners' ? `${finder} broke through. The mole was ${mole}.`
+          : `${result.why === 'coal' ? `${finder} hit coal, so the miners missed the gold.` : 'The cards ran out before anyone reached the gold.'} The mole takes 4 gold.`}
+      </div>
+      <div className="mini"><Board game={game} seats={seats} flipped={flipped} style={{ '--cw': `${cell.toFixed(2)}px` }} /></div>
+      <div className="res">
+        <div className="rh"><span /><span /><span /><span>Round</span><span>Total</span></div>
+        {seats.map((s, p) => (
+          <div key={p} className={`rr${roles[p] === 'mole' ? ' mole' : ''}`}>
+            <Avatar seat={s} /><span className="nm">{s.name}</span>
+            <span className={`tag${roles[p] === 'mole' ? ' m' : ''}`}>{roles[p] === 'mole' ? 'Mole' : 'Miner'}</span>
+            <span className="num">{result.gains[p] ? <span className="gain">+{result.gains[p]}</span> : '0'}</span>
+            <span className="num tot">{scores[p]}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+    <div className="foot">
+      {room.host === game.me
+        ? <button className="btn go" onClick={() => api.send({ type: 'next' })}>{last ? 'See final results' : `Start round ${game.round + 1}`}</button>
+        : <button className="btn" disabled>Waiting for {seats[room.host]!.name}</button>}
+    </div>
+  </>;
+}
+
+export function GameEnd({ room, game, api }: Props) {
+  const { scores, hist } = game.reveal!, top = Math.max(...scores);
+  const order = scores.map((s, p) => ({ s, p })).sort((a, b) => b.s - a.s), champs = order.filter((o) => o.s === top);
+  return <>
+    <div className="center scroll">
+      <div className="eyebrow">After three rounds</div>
+      <div className="hero">{champs.map((o) => room.seats[o.p]!.name).join(' & ')} {champs.length > 1 ? 'tie' : 'wins'}</div>
+      <div className="res" style={{ marginTop: 8 }}>
+        {order.map(({ s, p }) => (
+          <div key={p} className={`rr rank${s === top ? ' win' : ''}`}>
+            <span className="rk">{1 + order.filter((o) => o.s > s).length}</span>
+            <span className={s === top ? 'crown' : ''}><Avatar seat={room.seats[p]!} /></span>
+            <span className="nm">{room.seats[p]!.name}<small>Rounds: {hist.map((r) => r[p]).join(' · ')}</small></span>
+            <span className="num tot">{s}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+    {room.host === game.me
+      ? <div className="foot split"><button className="btn" onClick={() => api.send({ type: 'lobby' })}>Back to lobby</button><button className="btn go" onClick={() => api.send({ type: 'start' })}>Play again</button></div>
+      : <div className="foot"><button className="btn" disabled>Waiting for {room.seats[room.host]!.name}</button></div>}
+    <Confetti />
+  </>;
+}
+
+const Confetti = () => {
+  const [bits] = useState(() => Array.from({ length: 24 }, (_, i): CSSProperties => ({
+    left: `${Math.random() * 100}vw`, animationDelay: `${Math.random() * 0.5}s`, background: i % 3 ? 'var(--gold)' : '#ffe58a',
+  })));
+  return bits.map((style, i) => <i key={i} className="conf" style={style} />);
+};

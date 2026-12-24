@@ -1,0 +1,20 @@
+{
+  "name": "@mole/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "test": "vitest run",
+    "typecheck": "tsc -p .",
+    "dev:phone": "wrangler dev --ip 0.0.0.0"
+  },
+  "dependencies": {
+    "@mole/engine": "*",
+    "@mole/protocol": "*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "wrangler": "^4.177.0"
+  }
+}
