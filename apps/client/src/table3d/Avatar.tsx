@@ -1,8 +1,10 @@
-import { memo, useEffect, useMemo } from 'react';
-import { CapsuleGeometry, CylinderGeometry, MeshLambertMaterial, Quaternion, SphereGeometry, Vector3, type Material } from 'three';
+import { memo, useEffect, useMemo, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
+import { CapsuleGeometry, CylinderGeometry, MeshLambertMaterial, Quaternion, SphereGeometry, Vector3, type Group, type Material, type Mesh } from 'three';
 import { mix } from '../cardArt';
 import { cardShape, LABEL, labelTexture } from './assets';
 import type { Seat } from './layout';
+import { newPose, sample, type Motion } from './moves';
 
 /* A simple miner: rounded body, helmet with a lamp, and two jointed arms holding a fan of
    cards. The body is always the same, so nothing about it can hint at a player's role. */
@@ -23,13 +25,44 @@ const glow = new MeshLambertMaterial({ color: '#fff4c2', emissive: '#fff4c2', em
 type V3 = [number, number, number];
 const UPPER = 0.85, FORE = 0.85;
 
-/** Where the elbow goes for a shoulder and hand, bending down and outwards. */
+/**
+ * Where the elbow goes for a shoulder and hand. Close in, it bends down and outwards. The table is
+ * much wider than an arm, so to go further the arm stretches, and the elbow swings up clear of the cards.
+ */
 export function elbow(shoulder: Vector3, hand: Vector3, side: number): Vector3 {
-  const reach = hand.clone().sub(shoulder), length = Math.min(reach.length(), UPPER + FORE - 0.001);
-  const along = (UPPER ** 2 - FORE ** 2 + length ** 2) / (2 * length);
-  const axis = reach.normalize(), bend = new Vector3(side * 0.7, -1, 0);
+  const reach = hand.clone().sub(shoulder), length = Math.max(0.01, reach.length());
+  const bone = Math.max(UPPER, FORE, (length / 2) * 1.03), up = Math.min(1, Math.max(-1, (length - 2) / 0.4));
+  const axis = reach.divideScalar(length), bend = new Vector3(side * 0.7, up, 0);
   bend.addScaledVector(axis, -bend.dot(axis)).normalize();
-  return shoulder.clone().addScaledVector(axis, along).addScaledVector(bend, Math.sqrt(Math.max(0, UPPER ** 2 - along ** 2)));
+  return shoulder.clone().addScaledVector(axis, length / 2).addScaledVector(bend, Math.sqrt(Math.max(0, bone ** 2 - (length / 2) ** 2)));
+}
+
+type Parts = { upper: Mesh | null; joint: Mesh | null; fore: Mesh | null; palm: Mesh | null };
+const UP = new Vector3(0, 1, 0);
+function stretch(bone: Mesh | null, from: Vector3, to: Vector3) {
+  if (!bone) return;
+  const way = to.clone().sub(from), length = way.length();
+  bone.position.copy(from).addScaledVector(way, 0.5);
+  bone.quaternion.setFromUnitVectors(UP, way.divideScalar(length || 1));
+  bone.scale.y = length;
+}
+export function poseArm(arm: Parts, shoulder: Vector3, hand: Vector3, side: number) {
+  const e = elbow(shoulder, hand, side);
+  stretch(arm.upper, shoulder, e);
+  stretch(arm.fore, e, hand);
+  arm.joint?.position.copy(e);
+  arm.palm?.position.copy(hand);
+}
+export const noArm = (): Parts => ({ upper: null, joint: null, fore: null, palm: null });
+
+/** An arm whose position is set frame by frame with `poseArm`. */
+export function MovingArm({ parts, sleeve, size = 1 }: { parts: Parts; sleeve: Material; size?: number }) {
+  return <>
+    <mesh ref={(m) => { parts.upper = m; }} geometry={limb} material={sleeve} scale={[0.2 * size, 1, 0.2 * size]} castShadow />
+    <mesh ref={(m) => { parts.joint = m; }} geometry={ball} material={sleeve} scale={0.2 * size} />
+    <mesh ref={(m) => { parts.fore = m; }} geometry={limb} material={sleeve} scale={[0.17 * size, 1, 0.17 * size]} castShadow />
+    <mesh ref={(m) => { parts.palm = m; }} geometry={ball} material={skin} scale={0.22 * size} castShadow />
+  </>;
 }
 
 function Bone({ from, to, width, material }: { from: Vector3; to: Vector3; width: number; material: MeshLambertMaterial }) {
@@ -65,9 +98,10 @@ function Fan({ count, back }: { count: number; back: Material[] }) {
   );
 }
 
-type Props = { seat: Seat; name: string; colour: string; cards: number; active: boolean; away: boolean; back: Material[] };
+type Props = { seat: Seat; name: string; colour: string; cards: number; active: boolean; away: boolean; back: Material[]; motion: Motion | null };
+const SHOULDER = new Vector3(0.72, 1.12, 0.1), RESTING = new Vector3(0.3, 0.82, 0.98);
 
-export const Avatar = memo(function Avatar({ seat, name, colour, cards, active, away, back }: Props) {
+export const Avatar = memo(function Avatar({ seat, name, colour, cards, active, away, back, motion }: Props) {
   const label = useMemo(() => labelTexture(name, colour, active), [name, colour, active]);
   useEffect(() => () => label.dispose(), [label]);
   const [coat, sleeve] = useMemo(() => {
@@ -80,9 +114,30 @@ export const Avatar = memo(function Avatar({ seat, name, colour, cards, active, 
   const toViewer = Math.atan2(Math.sin(-seat.facing), Math.cos(-seat.facing));
   const look = Math.abs(toViewer) > 2.2 ? 0 : Math.max(-0.87, Math.min(0.87, toViewer));
 
+  const body = useRef<Group>(null), arm = useMemo(noArm, []), pose = useMemo(newPose, []), moving = useRef(false);
+  useEffect(() => poseArm(arm, SHOULDER, RESTING, 1), [arm]);
+  useFrame(() => {
+    const b = body.current;
+    if (!b) return;
+    // At rest there is nothing to do until the next move.
+    if (!motion) {
+      if (!moving.current) return;
+      moving.current = false;
+      pose.lean = 0;
+      pose.hand.copy(RESTING);
+    } else {
+      moving.current = true;
+      sample(motion, performance.now(), pose);
+    }
+    b.rotation.x = pose.lean * 0.3;
+    b.position.set(Math.sin(seat.facing) * pose.lean * 0.5, 0, Math.cos(seat.facing) * pose.lean * 0.5);
+    b.updateWorldMatrix(true, false);
+    poseArm(arm, SHOULDER, motion ? b.worldToLocal(pose.hand) : RESTING, 1);
+  });
+
   return (
     <group position={[seat.x, 0, seat.z]}>
-      <group rotation={[0, seat.facing, 0]}>
+      <group ref={body} rotation={[0, seat.facing, 0]} rotation-order="YXZ">
         <mesh geometry={torso} material={coat} position={[0, 0.3, 0]} castShadow />
         <mesh geometry={ball} material={dark} position={[0, 0.62, 0.36]} scale={[0.5, 0.62, 0.45]} />
         {/* The table is seen from above, so heads look up, and partly towards the viewer. */}
@@ -100,7 +155,7 @@ export const Avatar = memo(function Avatar({ seat, name, colour, cards, active, 
           </group>
         </group>
         <Arm side={-1} hand={[-0.3, 0.82, 0.98]} sleeve={sleeve} />
-        <Arm side={1} hand={[0.3, 0.82, 0.98]} sleeve={sleeve} />
+        <MovingArm parts={arm} sleeve={sleeve} />
         <Fan count={cards} back={back} />
       </group>
       <sprite position={[0, 3.32, 0]} scale={[LABEL.w, LABEL.h, 1]} renderOrder={5}>

@@ -56,7 +56,7 @@ export const CLOSE = { noRoom: 4004, elsewhere: 4001, silent: 4000 } as const;
 
 /** How long each event takes to play out on the table, in milliseconds. */
 const DURATION: Partial<Record<GameEvent['type'], number>> = {
-  dig: 1200, use: 1200, map: 1200, rock: 1200, discard: 1200, undo: 600, draw: 500, reveal: 600,
+  dig: 1200, use: 1200, map: 1500, rock: 1200, discard: 1200, undo: 600, draw: 500, reveal: 600,
 };
 export const durationOf = (events: GameEvent[]) => events.reduce((ms, e) => ms + (DURATION[e.type] ?? 0), 0);
 

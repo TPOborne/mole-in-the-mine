@@ -1,10 +1,11 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { affectedTools, anyBroken, edges, flip, GOALS, handSize, key, legalCells, TOOLS, type Card, type Cell, type PlayerView, type Tool } from '@mole/engine';
+import { affectedTools, anyBroken, edges, flip, GOALS, handSize, key, legalCells, TOOLS, type Card, type Cell, type GameEvent, type PlayerView, type Tool } from '@mole/engine';
 import type { RoomView } from '@mole/protocol';
 import { Board } from './Board';
 import { cardSVG, goalSVG } from './cardArt';
 import { ICON } from './icons';
 import { Avatar, buzz, ClaimDot, describe, Icon, MODES, Portrait, ROLE_TEXT, RulesSheet, Sheet, Svg, TOOL_NAME } from './ui';
+import { usePlayback } from './playback';
 import type { Region } from './table3d/layout';
 import type { RoomApi, RoomState } from './useRoom';
 
@@ -83,28 +84,27 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
     return () => document.body.classList.remove('solid');
   }, [solid]);
 
-  const over = game.phase !== 'turn', myTurn = !over && game.cur === me, canPlay = myTurn && !game.acted;
+  // `game` is the true state, which decides what you may do. `table` is what has visibly happened so far.
+  const { table, step, landed } = usePlayback(state, game, (e) => {
+    if (e.type === 'dig' || e.type === 'rock' || e.type === 'use' || e.type === 'claim') buzz(12);
+    if (e.type === 'reveal') buzz([20, 40, 20]);
+    if (e.type === 'map' && e.p === me) setSheet({ type: 'peek', goal: e.goal });
+    if (e.type === 'turn') {
+      if (e.p === me) buzz(30);
+      setView(null);
+      setSheet((s) => (s?.type === 'peek' ? null : s));
+    }
+  });
+  const over = game.phase !== 'turn', myTurn = table.cur === me && game.cur === me, canPlay = myTurn && !over && !game.acted;
   const card = game.hand.find((c) => c.id === sel) ?? null;
   const jammed = anyBroken(game.broken[me]!);
 
-  // React once to each message: feel the moves, and show what your Map found.
-  const seen = useRef<RoomState | null>(null);
+  // A card you have just played, or taken back, is no longer selected.
   useEffect(() => {
-    if (seen.current === state) return;
-    seen.current = state;
-    for (const e of events) {
-      if (e.type === 'dig' || e.type === 'rock' || e.type === 'use' || e.type === 'claim') buzz(12);
-      if (e.type === 'reveal') buzz([20, 40, 20]);
-      if (e.type === 'turn' && e.p === me) buzz(30);
-      if (e.type === 'map' && e.p === me) setSheet({ type: 'peek', goal: e.goal });
-      if (e.type === 'undo' && e.p === me) {
-        setSel(null);
-        setFlipped(false);
-      }
-      if (e.type === 'turn') setView(null);
-      if (e.type === 'turn') setSheet((s) => (s?.type === 'peek' ? null : s));
-    }
-  }, [state, events, me]);
+    if (!events.some((e) => 'p' in e && e.p === me && e.type !== 'claim' && e.type !== 'turn' && e.type !== 'draw')) return;
+    setSel(null);
+    setFlipped(false);
+  }, [events, me]);
 
   const targets = new Set<string>(), players = new Map<number, Tool[]>();
   if (card && canPlay) {
@@ -134,10 +134,11 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
     if (card.t === 'map') api.act({ type: 'map', card: card.id, goal });
   };
 
-  const waitingFor = seats[game.cur]!;
+  const waitingFor = seats[table.cur]!;
+  const reached = landed.some((e) => e.type === 'reveal');
   const [status, warn] = ((): [string, boolean?] => {
-    if (over) return [game.reveal?.result.winner === 'miners' ? 'The tunnel broke through to the gold!' : game.reveal?.result.why === 'coal' ? 'The tunnel hit coal!' : 'The cards have run out'];
-    if (game.acted && myTurn) return [game.canUndo ? 'Undo, or end your turn' : 'End your turn when you’re ready'];
+    if (over && reached) return [game.reveal?.result.winner === 'miners' ? 'The tunnel broke through to the gold!' : 'The tunnel hit coal!'];
+    if (game.acted && myTurn && !over) return [game.canUndo ? 'Undo, or end your turn' : 'End your turn when you’re ready'];
     if (!card || !canPlay) {
       const last = game.log.map((e) => describe(e, seats, me)).filter(Boolean).at(-1);
       if (canPlay) return [Object.keys(game.known).length ? 'Pick a card · tap a goal you checked to claim' : last ? `${last} · pick a card` : 'Pick a card to play'];
@@ -153,13 +154,16 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
     return players.size ? [card.t === 'break' ? 'Break · tap a player' : 'Fix · tap a player'] : ['Nobody to target · discard it', true];
   })();
 
-  const dug = events.find((e) => e.type === 'dig'), used = events.find((e) => e.type === 'use');
-  const drew = events.some((e) => e.type === 'draw' && e.p === me) ? game.hand.at(-1)?.id : undefined;
+  const dug = landed.find((e) => e.type === 'dig'), used = landed.find((e) => e.type === 'use');
+  // Your new card appears once your arm has brought it back.
+  const isDraw = (e: GameEvent) => e.type === 'draw' && e.p === me;
+  const drew = landed.some(isDraw) ? game.hand.at(-1)?.id : undefined;
+  const hand = events.some(isDraw) && !drew && table !== game ? game.hand.slice(0, -1) : game.hand;
   const slots = handSize(game.n);
-  const flips = new Set(events.flatMap((e) => (e.type === 'reveal' ? e.goal : [])));
+  const flips = new Set(landed.flatMap((e) => (e.type === 'reveal' ? e.goal : [])));
   const ghost = card?.t === 'path' ? { e: flipped ? flip(card.e) : card.e, dead: card.dead } : null;
   const dropped = dug?.type === 'dig' ? key(dug.cell) : null;
-  const close = view ?? myTurn;
+  const close = view ?? table.cur === me;
   const cellOf = (k: string): Cell => ({ c: Number(k.split(',')[0]), r: Number(k.split(',')[1]) });
   const tapped = (cell: Cell) => tapCell(key(cell), GOALS.findIndex((g) => key(g) === key(cell)));
   const targetCells = [...targets].map(cellOf);
@@ -170,8 +174,8 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
     <div className="topbar">
       <button className="ib" aria-label="Menu" onClick={() => setSheet({ type: 'menu' })}><Icon name="menu" /></button>
       <div className="ttl">
-        <b><span className="tn">{over ? 'Round over' : myTurn ? 'Your turn' : `${waitingFor.name}’s turn`}</span><span className="deck" aria-label={`${game.deckCount} cards left`}><i />{game.deckCount}</span></b>
-        <span className={fit.short && warn ? 'warn' : ''}>{fit.short ? status : `Round ${game.round} of 3 · ${game.deckCount ? `${game.deckCount} cards left to draw` : 'no cards left to draw'}`}</span>
+        <b><span className="tn">{table.cur === me ? 'Your turn' : `${waitingFor.name}’s turn`}</span><span className="deck" aria-label={`${table.deckCount} cards left`}><i />{table.deckCount}</span></b>
+        <span className={fit.short && warn ? 'warn' : ''}>{fit.short ? status : `Round ${game.round} of 3 · ${table.deckCount ? `${table.deckCount} cards left to draw` : 'no cards left to draw'}`}</span>
       </div>
       <button className={`ib${eye ? ' down' : ''}`} aria-label="Hold to see your role" onContextMenu={(e) => e.preventDefault()}
         onPointerDown={(e) => { e.preventDefault(); setEye(true); }} onPointerUp={() => setEye(false)} onPointerLeave={() => setEye(false)} onPointerCancel={() => setEye(false)}>
@@ -181,14 +185,14 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
 
     <div className={`players${columns(game.n) > 3 ? ' compact' : ''}${canPlay && (card?.t === 'break' || card?.t === 'fix') ? ' choosing' : ''}`} style={{ gridTemplateColumns: `repeat(${columns(game.n)},minmax(0,1fr))` }}>
       {seats.map((s, p) => (
-        <button key={p} data-p={p} className={`pt${p === game.cur ? ' cur' : ''}${players.has(p) ? ' tg' : ''}${s.away ? ' away' : ''}`}
+        <button key={p} data-p={p} className={`pt${p === table.cur ? ' cur' : ''}${players.has(p) ? ' tg' : ''}${s.away ? ' away' : ''}`}
           style={{ '--pc': s.colour, '--rc': card?.t === 'break' ? 'var(--red)' : 'var(--green)' }}
           onClick={() => card && players.has(p) && api.act({ type: 'use', card: card.id, target: p })}>
           <Avatar seat={s} />
           <span className="n">{p === me ? 'You' : s.name}</span>
           <span className="pips" hidden={game.mode === 'calm'}>
             {TOOLS.map((t) => {
-              const broken = game.broken[p]![t], fresh = used?.type === 'use' && used.target === p && used.tools.includes(t);
+              const broken = table.broken[p]![t], fresh = used?.type === 'use' && used.target === p && used.tools.includes(t);
               return <span key={t} className={`${broken ? 'x' : ''}${fresh ? (broken ? ' pop' : ' fixed') : ''}`} aria-label={`${TOOL_NAME[t]}${broken ? ' broken' : ''}`}><Svg html={ICON[t]} /></span>;
             })}
           </span>
@@ -200,8 +204,8 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
       <div className="stage" ref={stage}>
         {region && (
           <Suspense>
-            <TableScene game={game} seats={seats} region={region} close={close} targets={targetCells} ghost={ghost} danger={card?.t === 'rock'}
-              dropped={dropped} flipped={flips} tappable={tappable} onCell={tapped} markers={markers} />
+            <TableScene game={table} seats={seats} region={region} close={close} targets={targetCells} ghost={ghost} danger={card?.t === 'rock'}
+              step={step} tappable={tappable} onCell={tapped} markers={markers} />
           </Suspense>
         )}
         <div className="spots">
@@ -216,7 +220,7 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
       </div>
     ) : (
       <div className="felt">
-        <Board game={game} seats={seats} targets={targets} danger={card?.t === 'rock'} onCell={tapCell} style={{ '--cw': `${fit.cell.toFixed(2)}px` }}
+        <Board game={table} seats={seats} targets={targets} danger={card?.t === 'rock'} onCell={tapCell} style={{ '--cw': `${fit.cell.toFixed(2)}px` }}
           ghost={ghost} flipped={flips} dropped={dropped} />
       </div>
     )}
@@ -227,28 +231,28 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
     </div>
 
     <div className={`hand${card ? ' has' : ''}${myTurn && game.acted ? ' done' : ''}`} style={{ gridTemplateColumns: `repeat(${slots},calc((100% - 40px) / 6))` }}>
-      {game.hand.map((c) => (
+      {hand.map((c) => (
         <button key={c.id} data-card={c.id} aria-pressed={c.id === sel} aria-label={`${c.t === 'path' ? (c.dead ? 'Dead end' : 'Tunnel') : LABEL[c.t]} card`}
           className={`card${c.id === sel ? ' sel' : ''}${c.id === sel && flipped ? ' turned' : ''}${c.id === drew ? ' new' : ''}`} onClick={() => select(c)}>
           <Svg html={cardSVG(c, seats[me]!.colour)} />
         </button>
       ))}
-      {Array.from({ length: Math.max(0, slots - game.hand.length) }, (_, i) => <div key={i} className="slot" />)}
+      {Array.from({ length: Math.max(0, slots - hand.length) }, (_, i) => <div key={i} className="slot" />)}
     </div>
 
     {actions()}
 
     {eye && <div className={`peekrole ${game.role === 'mole' ? 'sab' : 'miner'}`}><Portrait role={game.role} />{ROLE_TEXT[game.role][0]}</div>}
-    {sheet?.type === 'peek' && game.known[sheet.goal] && !(api.locked && events.some((e) => e.type === 'map')) && peek(sheet.goal)}
+    {sheet?.type === 'peek' && game.known[sheet.goal] && peek(sheet.goal)}
     {sheet?.type === 'rules' && <RulesSheet onClose={() => setSheet(null)} />}
     {sheet?.type === 'menu' && <Menu room={room} game={game} api={api} onRules={() => setSheet({ type: 'rules' })} onClose={() => setSheet(null)} />}
     {sheet?.type === 'log' && log()}
   </>;
 
   function actions() {
-    // The round is over and its last card is still landing.
-    if (over) return <div className="actions one"><button className="btn" disabled>Round over</button></div>;
-    if (!myTurn && room.host === me && room.skipMs !== null) return <SkipButton key={room.skipMs} ms={room.skipMs} label={`Skip ${waitingFor.name}`} api={api} />;
+    // The last card is still landing. The results follow.
+    if (over) return <div className="actions one"><button className="btn" disabled>End turn</button></div>;
+    if (game.cur !== me && room.host === me && room.skipMs !== null) return <SkipButton key={room.skipMs} ms={room.skipMs} label={`Skip ${waitingFor.name}`} api={api} />;
     if (myTurn && game.acted) {
       const end = <button className="btn go" data-act="end" onClick={() => api.act({ type: 'endTurn' })}>End turn</button>;
       return game.canUndo

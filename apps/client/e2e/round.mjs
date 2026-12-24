@@ -109,6 +109,7 @@ try {
       await settle(same);
     }
     const active = player.page;
+    await active.getByText('Your turn', { exact: true }).waitFor();
     // Look at what the page offers for every card in one go. The move itself is made with real taps.
     const offers = await active.evaluate(async () => {
       // React redraws just after a click, not during it.

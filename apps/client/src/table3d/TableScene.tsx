@@ -1,13 +1,15 @@
 import { memo, useEffect, useMemo, useRef, type RefObject } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { MeshBasicMaterial, MeshLambertMaterial, PCFShadowMap, Vector3, type Group, type Material, type PerspectiveCamera } from 'three';
+import { DodecahedronGeometry, MeshBasicMaterial, MeshLambertMaterial, PCFShadowMap, Vector3, type Group, type Material, type Mesh, type PerspectiveCamera } from 'three';
 import { GOALS, key, TOOLS, type Cell, type Edges, type GoalKind, type PlayerView } from '@mole/engine';
 import type { SeatView } from '@mole/protocol';
-import { boardSVG, cardBackSVG, cardSVG, goalBackSVG, tunnelSVG } from '../cardArt';
+import { boardSVG, cardBackSVG, cardSVG, goalBackSVG, mix, tunnelSVG } from '../cardArt';
 import {
   boardShape, boardTexture, cardMaterials, cardShape, feltShape, ghostMaterials, markShape, outlineTexture, padShape, tableShape, tokenRing, tokenShape,
 } from './assets';
-import { Avatar } from './Avatar';
+import type { Step } from '../playback';
+import { Avatar, MovingArm, noArm, poseArm } from './Avatar';
+import { choreograph, newPose, PAD_SCALE, pileCount, pileHeight, sample, tipped, toolSpot, type Motion } from './moves';
 import { BOARD_POINTS, CARD, cellSpot, FOV, framePose, LEAN_IN, nearestCell, pileSpots, seatAt, SIT_BACK, tablePoints, type Pose, type Region, type Spot } from './layout';
 
 export type SceneProps = {
@@ -20,8 +22,8 @@ export type SceneProps = {
   targets: Cell[];
   ghost: { e: Edges; dead: boolean } | null;
   danger: boolean;
-  dropped: string | null;
-  flipped: ReadonlySet<number>;
+  /** The move being acted out, if any. */
+  step: Step | null;
   /** A tap on the board, matched to the closest of `tappable`. */
   tappable: Cell[];
   onCell: (cell: Cell) => void;
@@ -78,35 +80,101 @@ function Markers({ cells, markers, region }: { cells: Cell[]; markers: SceneProp
   return null;
 }
 
-/** Plays a short move once when the card arrives: `drop` from above, or `turn` over. */
-function Entrance({ kind, children }: { kind: 'drop' | 'turn' | null; children: React.ReactNode }) {
+/** Turns a goal card over when it is reached. */
+function Flip({ on, children }: { on: boolean; children: React.ReactNode }) {
   const group = useRef<Group>(null), left = useRef(0), invalidate = useThree((s) => s.invalidate);
   useEffect(() => {
-    if (!kind || calm()) return;
+    if (!on || calm()) return;
     left.current = 1;
     invalidate();
-  }, [kind, invalidate]);
+  }, [on, invalidate]);
   useFrame((_, dt) => {
     const g = group.current;
     if (!g || left.current <= 0) return;
-    left.current = Math.max(0, left.current - Math.min(dt, 0.05) / (kind === 'turn' ? 0.45 : 0.26));
+    left.current = Math.max(0, left.current - Math.min(dt, 0.05) / 0.45);
     const k = left.current ** 2;
-    if (kind === 'turn') g.rotation.z = (k * Math.PI) / 2;
-    else g.position.y = k * 1.4;
+    g.rotation.z = (k * Math.PI) / 2;
+    g.position.y = Math.sin(g.rotation.z) * 0.7;
     invalidate();
   });
   return <group ref={group}>{children}</group>;
 }
 
-const Card = memo(function Card({ svg, spot, y = 0.02, scale = 1, turn = 0, enter = null }: {
-  svg: string; spot: Spot; y?: number; scale?: number; turn?: number; enter?: 'drop' | 'turn' | null;
+const Card = memo(function Card({ svg, spot, y = 0.02, scale = 1, flip = false }: {
+  svg: string; spot: Spot; y?: number; scale?: number; flip?: boolean;
 }) {
   return (
-    <group position={[spot.x, y, spot.z]} rotation={[0, turn, 0]} scale={scale}>
-      <Entrance kind={enter}><mesh geometry={cardShape} material={cardMaterials(svg)} castShadow receiveShadow /></Entrance>
+    <group position={[spot.x, y, spot.z]} scale={scale}>
+      <Flip on={flip}><mesh geometry={cardShape} material={cardMaterials(svg)} castShadow receiveShadow /></Flip>
     </group>
   );
 });
+
+/** Tips a goal and its claims up towards whoever is peeking. Its underside looks just like its top. */
+function Tip({ goal, motion, children }: { goal: number; motion: Motion | null; children: React.ReactNode }) {
+  const group = useRef<Group>(null), { x, z } = cellSpot(GOALS[goal]!), mine = motion?.goal === goal ? motion : null;
+  const axis = useMemo(() => mine && new Vector3().crossVectors(mine.toSeat, new Vector3(0, 1, 0)), [mine]);
+  useFrame(() => {
+    const g = group.current;
+    if (!g) return;
+    const k = mine ? tipped(mine, performance.now()) : 0;
+    if (axis) g.quaternion.setFromAxisAngle(axis, k * 0.6);
+    else g.quaternion.identity();
+    g.position.y = k * 0.35;
+  });
+  return <group position={[x, 0, z]}><group ref={group}>{children}</group></group>;
+}
+
+/** The card on the move, with its real face on one side and a card back on the other. */
+function Flying({ motion }: { motion: Motion }) {
+  const group = useRef<Group>(null), pose = useMemo(newPose, []);
+  useFrame(({ invalidate }) => {
+    sample(motion, performance.now(), pose);
+    group.current?.position.copy(pose.pos);
+    group.current?.quaternion.copy(pose.turn);
+    group.current?.scale.setScalar(pose.scale);
+    invalidate();
+  });
+  return (
+    <group ref={group} position={motion.keys[0]!.pos}>
+      <mesh geometry={cardShape} material={cardMaterials(motion.face)} position={[0, CARD.h / 2, 0]} scale={[1, 0.5, 1]} castShadow />
+      <mesh geometry={cardShape} material={cardMaterials(motion.under)} scale={[1, 0.5, 1]} castShadow />
+    </group>
+  );
+}
+
+/** Your own arm, reaching in from the bottom of the screen. */
+const MY_SHOULDER = new Vector3(1.5, 1.4, 12);
+function MyArm({ motion, colour }: { motion: Motion | null; colour: string }) {
+  const group = useRef<Group>(null), arm = useMemo(noArm, []), pose = useMemo(newPose, []);
+  const sleeve = useMemo(() => lambert(mix(colour, '#1c1713', 0.8)), [colour]);
+  useFrame(() => {
+    if (!group.current) return;
+    group.current.visible = !!motion;
+    if (motion) poseArm(arm, MY_SHOULDER, sample(motion, performance.now(), pose).hand, 1);
+  });
+  return <group ref={group} visible={false}><MovingArm parts={arm} sleeve={sleeve} size={1.35} /></group>;
+}
+
+/** Rubble thrown up as a rockfall lands. */
+const chunk = new DodecahedronGeometry(0.13), rubble = lambert('#8a6646');
+const CHUNKS = Array.from({ length: 12 }, (_, i) => ({ way: (i / 12) * Math.PI * 2 + (i % 3) * 0.3, speed: 1.5 + (i % 4) * 0.45, up: 2.4 + (i % 5) * 0.45, size: 1 + (i % 3) * 0.5 }));
+function Crash({ motion, at }: { motion: Motion; at: Spot }) {
+  const bits = useRef<(Mesh | null)[]>([]);
+  useFrame(() => {
+    const t = (performance.now() - motion.step.start) / motion.step.ms - 0.62;
+    CHUNKS.forEach((c, i) => {
+      const bit = bits.current[i];
+      if (!bit) return;
+      bit.visible = t > 0;
+      const s = t * 1.9, y = 0.1 + c.up * s - 8 * s * s;
+      bit.position.set(at.x + Math.cos(c.way) * c.speed * s, Math.max(0.05, y), at.z + Math.sin(c.way) * c.speed * s);
+      bit.rotation.set(s * 9, i, s * 6);
+      bit.scale.setScalar(c.size * Math.max(0, 1 - t / 0.38));
+    });
+  });
+  return CHUNKS.map((_, i) => <mesh key={i} ref={(m) => { bits.current[i] = m; }} geometry={chunk} material={rubble} visible={false} castShadow />);
+}
 
 /** Everywhere the selected card may go, gently pulsing. */
 function Targets({ targets, ghost, danger, colour }: Pick<SceneProps, 'targets' | 'ghost' | 'danger'> & { colour: string }) {
@@ -130,24 +198,24 @@ function Targets({ targets, ghost, danger, colour }: Pick<SceneProps, 'targets' 
   });
 }
 
-function Claims({ game, seats }: Pick<SceneProps, 'game' | 'seats'>) {
+function Claims({ game, seats, goal }: Pick<SceneProps, 'game' | 'seats'> & { goal: number }) {
   const rings = useMemo(() => seats.map((s) => new MeshLambertMaterial({ color: s.colour, emissive: s.colour, emissiveIntensity: 0.4 })), [seats]);
-  return GOALS.flatMap((cell, goal) => {
-    const list = game.claims[goal]!, { x, z } = cellSpot(cell), gap = Math.min(0.42, 1.1 / list.length);
-    return list.map((c, i) => (
-      <group key={`${goal}-${c.p}`} position={[x + (i - (list.length - 1) / 2) * gap, 0.09, z + 0.3]}>
-        <mesh geometry={tokenRing} material={rings[c.p]} castShadow />
-        <mesh geometry={tokenShape} material={tokens[c.v]} position={[0, 0.02, 0]} />
-      </group>
-    ));
-  });
+  const list = game.claims[goal]!, gap = Math.min(0.42, 1.1 / list.length);
+  return list.map((c, i) => (
+    <group key={c.p} position={[(i - (list.length - 1) / 2) * gap, 0.09, 0.3]}>
+      <mesh geometry={tokenRing} material={rings[c.p]} castShadow />
+      <mesh geometry={tokenShape} material={tokens[c.v]} position={[0, 0.02, 0]} />
+    </group>
+  ));
 }
 
 function Pile({ count, spot, back }: { count: number; spot: Spot; back: Material[] }) {
   if (!count) return null;
-  const h = 0.06 + count * 0.014;
+  const h = pileHeight(count);
   return <mesh geometry={cardShape} material={back} position={[spot.x, 0, spot.z]} scale={[0.95, h / CARD.h, 0.95]} castShadow />;
 }
+
+const HERE: Spot = { x: 0, z: 0 };
 
 function Contents(p: SceneProps) {
   const { game, seats } = p, me = game.me;
@@ -157,6 +225,11 @@ function Contents(p: SceneProps) {
   const back = cardMaterials(cardBackSVG());
   const pads = useMemo(() => colours.map((c) => new MeshLambertMaterial({ color: c, transparent: true, emissive: c })), [colours]);
   const playing = game.phase === 'turn';
+  // Planned once, from the table as it stands when the move begins.
+  const motion = useMemo(
+    () => p.step && choreograph(p.step, { n: game.n, me, colours, broken: game.broken, deckCount: game.deckCount, discards: game.discards }),
+    [p.step], // eslint-disable-line -- later changes to the table are part of the move
+  );
 
   return <>
     <ambientLight intensity={1} color="#ffe9cf" />
@@ -177,29 +250,33 @@ function Contents(p: SceneProps) {
     {Object.entries(game.board).map(([k, x]) => {
       const [c, r] = k.split(',').map(Number) as [number, number];
       const goal = GOALS.findIndex((g) => key(g) === k), note: GoalKind | undefined = goal >= 0 ? game.known[goal] : undefined;
-      return <Card key={k} svg={x.kind === 'goal' && !x.revealed ? goalBackSVG(note) : boardSVG(x, colours)} spot={cellSpot({ c, r })}
-        enter={p.dropped === k ? 'drop' : p.flipped.has(goal) ? 'turn' : null} />;
+      if (goal < 0) return <Card key={k} svg={boardSVG(x, colours)} spot={cellSpot({ c, r })} />;
+      const shown = x.kind === 'goal' && x.revealed;
+      return (
+        <Tip key={k} goal={goal} motion={motion}>
+          <Card svg={shown ? boardSVG(x, colours) : goalBackSVG(note)} spot={HERE} flip={shown} />
+          <Claims game={game} seats={seats} goal={goal} />
+        </Tip>
+      );
     })}
     <Targets targets={p.targets} ghost={p.ghost} danger={p.danger} colour={colours[me]!} />
-    <Claims game={game} seats={seats} />
+    {motion && <Flying motion={motion} />}
+    {motion?.crash && <Crash motion={motion} at={motion.crash} />}
+    <MyArm motion={motion?.player === me ? motion : null} colour={colours[me]!} />
 
     <Pile count={game.deckCount} spot={piles.deck} back={back} />
-    <Pile count={game.discards} spot={piles.discard} back={back} />
+    <Pile count={pileCount(game.discards, game.broken)} spot={piles.discard} back={back} />
 
     {places.map((seat, i) => {
       const active = playing && game.cur === i, pad = pads[i]!, broken = TOOLS.filter((t) => game.broken[i]![t]);
       pad.opacity = active ? 0.85 : 0.22;
       pad.emissiveIntensity = active ? 0.45 : 0.1;
-      const across = { x: Math.cos(seat.facing), z: -Math.sin(seat.facing) };
       return (
         <group key={i}>
           <mesh geometry={padShape} material={pad} position={[seat.tools.x, -0.02, seat.tools.z]} rotation={[0, seat.facing + Math.PI, 0]} receiveShadow />
-          {broken.map((t, j) => {
-            const off = (j - (broken.length - 1) / 2) * 0.66;
-            // Broken tools face you, not their owner, so you can read them.
-            return <Card key={t} svg={cardSVG({ t: 'break', tools: [t] }, '')} spot={{ x: seat.tools.x + across.x * off, z: seat.tools.z + across.z * off }} y={0.01 + j * 0.004} scale={0.6} />;
-          })}
-          {i !== me && <Avatar seat={seat} name={seats[i]!.name} colour={colours[i]!} cards={game.handCounts[i]!} active={active} away={seats[i]!.away} back={back} />}
+          {/* Broken tools face you, not their owner, so you can read them. */}
+          {broken.map((t, j) => <Card key={t} svg={cardSVG({ t: 'break', tools: [t] }, '')} spot={toolSpot(seat, game.broken[i]!, t)} y={0.01 + j * 0.004} scale={PAD_SCALE} />)}
+          {i !== me && <Avatar seat={seat} name={seats[i]!.name} colour={colours[i]!} cards={game.handCounts[i]!} active={active} away={seats[i]!.away} back={back} motion={motion?.player === i ? motion : null} />}
         </group>
       );
     })}
