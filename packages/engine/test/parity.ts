@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { expect } from 'vitest';
-import { act, affectedTools, anyBroken, beginPlay, flip, GOALS, key, legalCells, newGame, nextRound, type Action, type GameState, type Mode } from '../src';
+import { act, affectedTools, anyBroken, beginPlay, flip, fullDeck, GOALS, key, legalCells, newGame, nextRound, type Action, type GameState, type Mode } from '../src';
 import { seeded } from './helpers';
 
 /** Load the pass-and-play game's own script with a stand-in page and a seeded Math.random. */
@@ -48,7 +48,7 @@ export function checkParity(mode: Mode) {
     const n = 3 + (seed % 8);
     const rng = seeded(seed), choose = seeded(seed + 999), any = <T>(a: T[]): T => a[Math.floor(choose() * a.length)]!;
     const o = original(seed, n, mode);
-    let s = newGame(n, mode, rng).state;
+    let s = newGame(n, mode, rng, fullDeck(mode)).state;
     const go = (a: Action) => (s = act(s, s.cur, a, rng).state);
 
     for (let round = 1; round <= 3; round++) {

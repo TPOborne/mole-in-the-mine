@@ -21,7 +21,6 @@ function story(log: GameEvent[]): GameEvent[] {
 
 /** How likely each player is to be the Mole, judging by what they have done. */
 export function suspicion(v: PlayerView): number[] {
-  if (v.role === 'mole') return v.handCounts.map((_, p) => (p === v.me ? 1 : 0));
   const s = v.handCounts.map(() => 0);
   const add = (p: number, by: number) => (s[p]! += by);
   for (const e of story(v.log)) {
@@ -33,8 +32,24 @@ export function suspicion(v: PlayerView): number[] {
   v.claims.forEach((list, goal) => list.forEach((c) => {
     if (v.known[goal]) add(c.p, v.known[goal] === c.v ? -0.8 : 3);
   }));
-  const weight = s.map((x, p) => (p === v.me ? 0 : Math.exp(x))), total = weight.reduce((a, b) => a + b, 0);
-  return weight.map((w) => w / total);
+  const others = s.map((x, p) => (p === v.me ? 0 : Math.exp(x)));
+  return shares(others, v.role === 'mole' ? v.balance.moles - 1 : v.balance.moles);
+}
+
+/** Chance of each player being among `count` Moles, weighing up every possible group of them. */
+function shares(weight: number[], count: number): number[] {
+  const out = weight.map(() => 0);
+  let total = 0;
+  const pick = (from: number, group: number[], w: number) => {
+    if (group.length === count) {
+      total += w;
+      group.forEach((p) => (out[p]! += w));
+      return;
+    }
+    for (let p = from; p < weight.length; p++) if (weight[p]) pick(p + 1, [...group, p], w * weight[p]!);
+  };
+  pick(0, [], 1);
+  return out.map((w) => w / total);
 }
 
 /** How likely each goal is to be the gold, from what this player has seen and been told. */
@@ -99,7 +114,7 @@ export function botAct(v: PlayerView, rng: Rng): Action {
         if (!tools.length) return;
         const already = anyBroken(v.broken[target]!), left = Object.values(v.broken[target]!).filter(Boolean).length - tools.length;
         let score: number;
-        if (card.t === 'break') score = mole ? 9 + 7 * alarm - (already ? 8 : 0) : suspects[target]! > 0.5 ? 24 * suspects[target]! - (already ? 8 : 0) : -20;
+        if (card.t === 'break') score = mole ? (9 + 7 * alarm) * (1 - suspects[target]!) - (already ? 8 : 0) : suspects[target]! > 0.5 ? 24 * suspects[target]! - (already ? 8 : 0) : -20;
         else if (target === v.me) score = (mole ? 14 : 30) - left * 6;
         else score = mole ? -8 : 17 * (1 - suspects[target]! * 1.8) - left * 5;
         add({ type: 'use', card: card.id, target }, score);

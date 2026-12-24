@@ -5,7 +5,7 @@ import { cardSVG } from './cardArt';
 import { MINER, MOLE, UI } from './icons';
 
 export const MODES: [Mode, string, string][] = [
-  ['classic', 'Classic', 'The real deck: 40 tunnels, 27 action cards.'],
+  ['classic', 'Classic', 'The real deck of tunnels and action cards.'],
   ['calm', 'No sabotage', 'No Break or Fix cards. Just tunnels, maps and rockfalls.'],
   ['wild', 'Wild deck', 'Every card is random. Different shapes and mix each round.'],
 ];
@@ -81,12 +81,13 @@ export function RulesSheet({ onClose }: { onClose: () => void }) {
       <h2>How to play</h2>
       <div className="legend">{LEGEND.map(([art, label]) => <div key={label}><Svg html={art} /><span>{label}</span></div>)}</div>
       <ul>
-        <li>Everyone secretly gets a role. Exactly one player is the <b>Mole</b>; everyone else is a <b>Miner</b>.</li>
+        <li>Everyone secretly gets a role. Most players are <b>Miners</b>, but one is the <b>Mole</b>. Bigger games can have two Moles, who don’t know each other.</li>
+        <li>With more players, some cards are left out, so the draw pile runs out sooner. The lobby shows how many are in play.</li>
         <li>On your turn, play one card or discard one. You draw a new one when you end your turn.</li>
         <li><b>Tunnels</b> must link back to the start and match every neighbour. <b>Rotate</b> turns a card upside down.</li>
         <li><b>Break</b> a player’s pickaxe, lantern or cart and they can’t dig until it’s fixed. <b>Fix</b> repairs the tools shown on the card.</li>
         <li><b>Map</b> lets you secretly check a goal card. <b>Rockfall</b> removes a tunnel.</li>
-        <li>Reach the gold and the miners share it. Hit coal or run out of cards and the mole wins.</li>
+        <li>Reach the gold and the miners share it. Hit coal or run out of cards and the moles win.</li>
         <li>After a <b>Map</b> you can publicly claim gold or coal. Claims might be lies.</li>
         <li>Suspicious? <b>Tap a player</b> to point at them.</li>
         <li>Three rounds, new roles each time. Most gold wins.</li>

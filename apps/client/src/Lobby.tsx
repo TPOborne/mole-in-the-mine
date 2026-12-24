@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { MAX_PLAYERS, MIN_PLAYERS } from '@mole/engine';
+import { balanceFor, MAX_PLAYERS, MIN_PLAYERS } from '@mole/engine';
 import { COLOURS, NAME_MAX, type Profile, type RoomView } from '@mole/protocol';
 import { Avatar, Icon, MODES, RulesSheet, Sheet } from './ui';
 import { preload3D } from './Table';
@@ -58,6 +58,7 @@ export function Lobby({ room, api }: { room: RoomView; api: RoomApi }) {
   useEffect(preload3D, []);
   const me = room.you!, hosting = room.host === me, missing = MIN_PLAYERS - room.seats.length;
   const away = room.seats.find((s) => s.away);
+  const balance = balanceFor(Math.max(MIN_PLAYERS, room.seats.length), room.mode);
   const link = `${location.origin}/${room.code}`;
   const share = async () => {
     try {
@@ -75,6 +76,7 @@ export function Lobby({ room, api }: { room: RoomView; api: RoomApi }) {
     <div className="center scroll">
       <div className="eyebrow">Game code</div>
       <div className="code-big">{room.code}</div>
+      {missing <= 0 && <span className="pill">{room.seats.length} players · {balance.moles} Mole{balance.moles > 1 ? 's' : ''} · {balance.cards} cards</span>}
       <div className="actions" style={{ width: '100%', gridTemplateColumns: hosting ? undefined : 'minmax(0,1fr)' }}>
         <button className="btn" onClick={share}><Icon name="plus" />{copied ? 'Link copied' : 'Invite'}</button>
         {hosting && <button className="btn" disabled={room.seats.length >= MAX_PLAYERS} onClick={() => api.send({ type: 'bot' })}><Icon name="bot" />Add a bot</button>}

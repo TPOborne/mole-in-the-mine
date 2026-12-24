@@ -3,7 +3,7 @@ import type { Board, Card, GameState, Role, RoundResult } from './types';
 /** Everything one player is allowed to know. */
 export type PlayerView = Pick<
   GameState,
-  'n' | 'mode' | 'round' | 'phase' | 'first' | 'cur' | 'ready' | 'broken' | 'claims' | 'discards' | 'acted' | 'log'
+  'n' | 'mode' | 'balance' | 'round' | 'phase' | 'first' | 'cur' | 'ready' | 'broken' | 'claims' | 'discards' | 'acted' | 'log'
 > & {
   me: number;
   role: Role;
@@ -30,7 +30,7 @@ export function viewFor(s: GameState, me: number): PlayerView {
   const over = s.phase === 'roundEnd' || s.phase === 'gameEnd';
   return structuredClone({
     me,
-    n: s.n, mode: s.mode, round: s.round, phase: s.phase, first: s.first, cur: s.cur, ready: s.ready,
+    n: s.n, mode: s.mode, balance: s.balance, round: s.round, phase: s.phase, first: s.first, cur: s.cur, ready: s.ready,
     broken: s.broken, claims: s.claims, discards: s.discards, acted: s.acted, log: s.log,
     role: s.roles[me]!,
     hand: s.hands[me]!,

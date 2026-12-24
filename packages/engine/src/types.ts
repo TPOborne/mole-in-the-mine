@@ -65,10 +65,18 @@ export type RoundResult = {
 
 export type Phase = 'reveal' | 'turn' | 'roundEnd' | 'gameEnd';
 
+/** What changes with the number of players, to keep both sides' chances even. */
+export type Balance = {
+  moles: number;
+  /** Cards in play, hands included. The rest of the shuffled deck is left out, unseen. */
+  cards: number;
+};
+
 /** The full truth. Lives on the server only; clients get a `PlayerView`. */
 export type GameState = {
   n: number;
   mode: Mode;
+  balance: Balance;
   round: number;
   phase: Phase;
   first: number;

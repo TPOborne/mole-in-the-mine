@@ -1,4 +1,4 @@
-import { act, edges, key, newGame, type Action, type Board, type CardFace, type GameState, type Mode, type Rng } from '../src';
+import { act, edges, fullDeck, key, newGame, type Action, type Board, type CardFace, type GameState, type Mode, type Rng } from '../src';
 
 /** Small seeded generator (mulberry32), so every test run is the same. */
 export function seeded(seed: number): Rng {
@@ -14,7 +14,8 @@ export const path = (s: string, dead = false): CardFace => ({ t: 'path', e: edge
 
 /** A game in play: player 0 to move, player 2 is the Mole, gold in the middle. */
 export function table(hand: CardFace[] = [], n = 3, mode: Mode = 'classic'): GameState {
-  const s = structuredClone(newGame(n, mode, seeded(1)).state);
+  const s = structuredClone(newGame(n, mode, seeded(1), fullDeck(mode)).state);
+  // One Mole and a full deck, whatever the number of players, so that tests can count on it.
   Object.assign(s, { phase: 'turn', first: 0, cur: 0, roles: s.roles.map((_, i) => (i === 2 ? 'mole' : 'miner')) });
   hand.forEach((c, i) => (s.hands[0]![i] = { ...c, id: `h${i}` }));
   (['coal', 'gold', 'coal'] as const).forEach((goal, i) => {

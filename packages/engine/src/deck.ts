@@ -1,7 +1,25 @@
-import type { CardFace, Edges, Mode, Rng, Tool } from './types';
+import type { Balance, CardFace, Edges, Mode, Rng, Tool } from './types';
 
 export const TOOLS: readonly Tool[] = ['pick', 'lamp', 'cart'];
 export const DECK_SIZE = { classic: 67, calm: 49, wild: 67 } as const;
+
+/** Every card and one Mole: the rules of the pass-and-play game. */
+export const fullDeck = (mode: Mode): Balance => ({ moles: 1, cards: DECK_SIZE[mode] });
+
+/**
+ * Moles and cards in play for 3 to 10 players, chosen by simulating bot games so that each side
+ * wins about half its rounds where possible. More players dig faster, so bigger games get a
+ * shorter deck, a second Mole, or both. With 3 players nothing changes.
+ */
+const BALANCE: Record<Mode, readonly (readonly [moles: number, cards: number])[]> = {
+  classic: [[1, 67], [1, 54], [1, 48], [2, 67], [2, 61], [2, 57], [2, 57], [2, 54]],
+  calm: [[1, 49], [1, 49], [1, 37], [1, 33], [2, 49], [2, 49], [2, 45], [2, 41]],
+  wild: [[1, 67], [1, 67], [1, 67], [1, 67], [1, 67], [1, 60], [1, 64], [1, 58]],
+};
+export function balanceFor(n: number, mode: Mode): Balance {
+  const [moles, cards] = BALANCE[mode][n - 3]!;
+  return { moles, cards };
+}
 
 export function shuffle<T>(a: T[], rng: Rng): T[] {
   for (let i = a.length - 1; i > 0; i--) {

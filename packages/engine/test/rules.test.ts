@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { act, beginPlay, legalCells, newGame, nextRound, RuleError, skipTurn, viewFor, type CardFace, type Mode } from '../src';
+import { act, balanceFor, beginPlay, fullDeck, legalCells, newGame, nextRound, RuleError, skipTurn, viewFor, type CardFace, type Mode } from '../src';
 import { buildDeck, edges } from '../src/deck';
 import { lay, path, play, seeded, shaft, table } from './helpers';
 
@@ -8,10 +8,12 @@ const fix: CardFace = { t: 'fix', tools: ['pick', 'lamp'] };
 const brk: CardFace = { t: 'break', tools: ['pick'] };
 
 describe('setup', () => {
-  it('always has exactly one Mole and deals the right hand size', () => {
+  it('sets Moles, cards in play and hand size by the number of players', () => {
+    for (const mode of ['classic', 'calm', 'wild'] as const) expect(balanceFor(3, mode)).toEqual(fullDeck(mode));
     for (let n = 3; n <= 10; n++) {
       const s = newGame(n, 'classic', seeded(n)).state;
-      expect(s.roles.filter((r) => r === 'mole')).toHaveLength(1);
+      expect(s.roles.filter((r) => r === 'mole')).toHaveLength(n < 6 ? 1 : 2);
+      expect(s.deck.length + s.hands.flat().length).toBe(balanceFor(n, 'classic').cards);
       expect(s.hands.every((h) => h.length === (n <= 5 ? 6 : n <= 7 ? 5 : 4))).toBe(true);
     }
   });
@@ -194,6 +196,16 @@ describe('ending a round', () => {
     expect(play(s, 0, dig(2, 1)).result).toMatchObject({ winner: 'mole', why: 'coal', gains: [0, 0, 4] });
   });
 
+  it('gives two Moles 3 gold each, and shares the gold among the Miners only', () => {
+    const s = shaft(table([path('NS')], 6), 2);
+    s.balance = { moles: 2, cards: 67 };
+    s.roles[4] = 'mole';
+    s.gold = [3, 3, 2, 2, 1, 1];
+    expect(play(s, 0, dig(2, 1)).scores).toEqual([4, 4, 0, 2, 0, 2]);
+    Object.assign(s.board['2,0']!, { goal: 'coal' });
+    expect(play(s, 0, dig(2, 1)).scores).toEqual([0, 0, 3, 0, 3, 0]);
+  });
+
   it('gives the round to the Miners if one card reaches coal and gold', () => {
     const s = lay(shaft(table([path('ESW')]), 2), [2, 1, 'SW'], [1, 1, 'NE']);
     expect(play(s, 0, dig(1, 0)).result).toMatchObject({ winner: 'miners', why: 'gold' });
@@ -224,7 +236,7 @@ describe('hidden information', () => {
     // Nothing private anywhere in the data: other hands, the deck, roles, goals or totals.
     const sent = JSON.stringify(other);
     for (const c of [...s.hands[0]!, ...s.hands[2]!, ...s.deck]) expect(sent).not.toContain(`"${c.id}"`);
-    for (const secret of ['mole', 'gold', 'coal', 'curve', 'scores', 'roles":']) expect(sent).not.toContain(secret);
+    for (const secret of ['"mole"', 'gold', 'coal', 'curve', 'scores', 'roles":']) expect(sent).not.toContain(secret);
   });
 
   it('announces a discard without saying which card it was', () => {

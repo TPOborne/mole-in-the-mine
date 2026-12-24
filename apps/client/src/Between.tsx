@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from 'react';
-import type { PlayerView } from '@mole/engine';
+import { moleGold, type PlayerView } from '@mole/engine';
 import type { RoomView } from '@mole/protocol';
 import { Board } from './Board';
 import { SkipButton } from './Table';
@@ -10,7 +10,7 @@ type Props = { room: RoomView; game: PlayerView; api: RoomApi };
 
 export function RoleReveal({ room, game, api }: Props) {
   const [shown, setShown] = useState(false);
-  const me = room.seats[game.me]!, [title, text] = ROLE_TEXT[game.role];
+  const me = room.seats[game.me]!, [title, text] = ROLE_TEXT[game.role], { moles } = game.balance;
   const waiting = room.seats.filter((_, i) => !game.ready[i]).map((s) => s.name);
   const ready = game.ready[game.me];
   return <>
@@ -21,11 +21,11 @@ export function RoleReveal({ room, game, api }: Props) {
         <div className="in">
           <div className="face back" />
           <div className={`face front ${game.role === 'mole' ? 'sab' : 'miner'}`}>
-            {shown && <><i className="band" style={{ background: me.colour }} /><Portrait role={game.role} /><b>{title}</b><small>{text}</small></>}
+            {shown && <><i className="band" style={{ background: me.colour }} /><Portrait role={game.role} /><b>{game.role === 'mole' && moles > 1 ? 'A Mole' : title}</b><small>{text}</small></>}
           </div>
         </div>
       </div>
-      <div className="sub">{ready ? `Still looking: ${waiting.join(', ')}` : shown ? 'Keep it to yourself.' : 'Make sure nobody else can see your screen.'}</div>
+      <div className="sub">{ready ? `Still looking: ${waiting.join(', ')}` : shown ? (moles === 1 ? 'Keep it to yourself.' : `There are ${moles} Moles this round.${game.role === 'mole' ? ' You don’t know who the other one is.' : ''}`) : 'Make sure nobody else can see your screen.'}</div>
     </div>
     <div className="foot">
       {ready && room.host === game.me && room.skipMs !== null
@@ -39,16 +39,16 @@ export function RoleReveal({ room, game, api }: Props) {
 
 export function RoundEnd({ state, game, api }: { state: RoomState; game: PlayerView; api: RoomApi }) {
   const { room } = state, { seats } = room, { result, roles, scores } = game.reveal!;
-  const mole = seats[roles.indexOf('mole')]!.name, finder = seats[result.finder]!.name, last = game.round >= 3;
+  const names = seats.filter((_, p) => roles[p] === 'mole').map((s) => s.name), mole = names.join(' & '), many = names.length > 1, finder = seats[result.finder]!.name, last = game.round >= 3;
   const cell = Math.min(((Math.min(340, Math.max(150, innerHeight - 456)) - 40) / 9) * 1.4, (Math.min(innerWidth, 480) - 48) / 5);
   const flipped = new Set(state.events.flatMap((e) => (e.type === 'reveal' ? e.goal : [])));
   return <>
     <div className="center scroll">
       <div className="eyebrow">End of round {game.round}</div>
-      <div className="disp">{result.winner === 'miners' ? 'Gold found!' : `${mole} was the Mole`}</div>
+      <div className="disp">{result.winner === 'miners' ? 'Gold found!' : `${mole} ${many ? 'were the Moles' : 'was the Mole'}`}</div>
       <div className="sub">
-        {result.winner === 'miners' ? `${finder} broke through. The mole was ${mole}.`
-          : `${result.why === 'coal' ? `${finder} hit coal, so the miners missed the gold.` : 'The cards ran out before anyone reached the gold.'} The mole takes 4 gold.`}
+        {result.winner === 'miners' ? `${finder} broke through. The ${many ? 'moles were' : 'mole was'} ${mole}.`
+          : `${result.why === 'coal' ? `${finder} hit coal, so the miners missed the gold.` : 'The cards ran out before anyone reached the gold.'} ${many ? 'The moles take' : 'The mole takes'} ${moleGold(names.length)} gold${many ? ' each' : ''}.`}
       </div>
       <div className="mini"><Board game={game} seats={seats} flipped={flipped} style={{ '--cw': `${cell.toFixed(2)}px` }} /></div>
       <div className="res">

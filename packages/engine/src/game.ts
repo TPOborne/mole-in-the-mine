@@ -1,11 +1,12 @@
 import { affectedTools, anyBroken, canCollapse, canPlace, GOALS, key, revealGoals, START } from './board';
-import { buildDeck, edges, flip, goldPool, handSize, shuffle } from './deck';
-import type { Action, Board, BoardCard, Card, GameEvent, GameState, Mode, Rng, RoundResult } from './types';
+import { balanceFor, buildDeck, edges, flip, goldPool, handSize, shuffle } from './deck';
+import type { Action, Balance, Board, BoardCard, Card, GameEvent, GameState, Mode, Rng, RoundResult } from './types';
 
 export const ROUNDS = 3;
 export const MIN_PLAYERS = 3;
 export const MAX_PLAYERS = 10;
-export const MOLE_WIN_GOLD = 4;
+/** What each Mole gets for a win, as in Saboteur: 4 alone, 3 each for two or three. */
+export const moleGold = (moles: number) => (moles === 1 ? 4 : 3);
 
 /** Thrown when an action breaks the rules. The state passed in is never changed. */
 export class RuleError extends Error {}
@@ -23,11 +24,11 @@ function step(state: GameState, change: (s: GameState, emit: (e: GameEvent) => v
   return { state: s, events };
 }
 
-export function newGame(n: number, mode: Mode, rng: Rng): Step {
+export function newGame(n: number, mode: Mode, rng: Rng, balance: Balance = balanceFor(n, mode)): Step {
   check(Number.isInteger(n) && n >= MIN_PLAYERS && n <= MAX_PLAYERS, 'The game needs 3 to 10 players.');
   const zeros = () => Array<number>(n).fill(0);
   const blank: GameState = {
-    n, mode, round: 0, phase: 'reveal', first: 0, cur: 0, ready: [], roles: [], deck: [], hands: [], broken: [],
+    n, mode, balance, round: 0, phase: 'reveal', first: 0, cur: 0, ready: [], roles: [], deck: [], hands: [], broken: [],
     board: {}, known: [], claims: [], discards: 0, acted: false, undo: null, gold: goldPool(rng), scores: zeros(),
     hist: [], result: null, log: [],
   };
@@ -48,9 +49,14 @@ function startRound(s: GameState, first: number, rng: Rng, emit: (e: GameEvent) 
   const each = <T>(f: () => T): T[] => Array.from({ length: s.n }, f);
   s.round++;
   s.roles = each(() => 'miner');
-  s.roles[Math.floor(rng() * s.n)] = 'mole';
+  for (let left = s.balance.moles; left > 0; ) {
+    const p = Math.floor(rng() * s.n);
+    if (s.roles[p] === 'mole') continue;
+    s.roles[p] = 'mole';
+    left--;
+  }
   // IDs are given out after the shuffle, so an ID says nothing about what the card is.
-  s.deck = buildDeck(s.mode, rng).map((c, i): Card => ({ ...c, id: `${s.round}-${i}` }));
+  s.deck = buildDeck(s.mode, rng).slice(0, s.balance.cards).map((c, i): Card => ({ ...c, id: `${s.round}-${i}` }));
   s.hands = each(() => s.deck.splice(0, handSize(s.n)));
   s.broken = each(() => ({ pick: false, lamp: false, cart: false }));
   const goals: Pick<Extract<BoardCard, { kind: 'goal' }>, 'goal' | 'curve'>[] =
@@ -213,7 +219,7 @@ function endRound(s: GameState, why: RoundResult['why'], rng: Rng, emit: (e: Gam
     const cards = s.gold.splice(0, s.n).sort((a, b) => b - a);
     const order = gains.map((_, i) => (s.cur + i) % s.n).filter((q) => s.roles[q] === 'miner');
     cards.forEach((v, i) => (gains[order[i % order.length]!]! += v));
-  } else gains[s.roles.indexOf('mole')] = MOLE_WIN_GOLD;
+  } else s.roles.forEach((r, p) => { if (r === 'mole') gains[p] = moleGold(s.balance.moles); });
   gains.forEach((v, i) => (s.scores[i]! += v));
   s.hist.push(gains);
   GOALS.forEach((cell, goal) => {

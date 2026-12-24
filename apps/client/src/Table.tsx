@@ -367,7 +367,7 @@ function Menu({ room, game, api, onRules, onClose }: { room: RoomView; game: Pla
   return (
     <Sheet onClose={onClose}>
       <h2>Game {room.code}</h2>
-      <p>Mode: {MODES.find(([k]) => k === game.mode)![1]}</p>
+      <p>{MODES.find(([k]) => k === game.mode)![1]} · {game.balance.moles === 1 ? '1 Mole' : `${game.balance.moles} Moles`} · {game.balance.cards} cards in play</p>
       <button className="lrow" onClick={onRules}><Icon name="book" />How to play</button>
       <button className="lrow" aria-pressed={!quiet} onClick={() => { setMuted(!quiet); setQuiet(!quiet); }}><Icon name={quiet ? 'mute' : 'sound'} />{quiet ? 'Sound is off' : 'Sound is on'}</button>
       {room.host === game.me && (

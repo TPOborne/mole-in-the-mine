@@ -41,6 +41,15 @@ describe('bots', () => {
     expect(goldOdds(v)[1]).toBeGreaterThan(0.5);
   });
 
+  it('expect as many Moles as there are', () => {
+    const s = table([], 6);
+    s.balance = { moles: 2, cards: 67 };
+    const sum = (p: number) => suspicion(viewFor(s, p)).reduce((a, b) => a + b, 0);
+    expect(sum(0)).toBeCloseTo(2);
+    // A Mole knows there is one other, but not who.
+    expect(sum(2)).toBeCloseTo(1);
+  });
+
   it('claim after a Map: Miners tell the truth and the Mole usually lies', () => {
     const map: CardFace = { t: 'map' };
     const said = (role: 'miner' | 'mole', seed: number) => {
