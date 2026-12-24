@@ -1,3 +1,4 @@
 Pointing sound (point-1.wav): "Thinking hmm" by zoedit.
 Losing sound (fail-1.wav): "Funny fail 02" by universfield.
+Gold sound (gold-1.wav): "Success fanfare trumpets" by freesound_community.
 Trimmed and levelled for this game. The other sounds were recorded by the family.

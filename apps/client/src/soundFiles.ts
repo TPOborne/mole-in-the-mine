@@ -5,6 +5,7 @@ export const SOUND_FILES: Record<string, string[]> = {
   draw: ['draw-1'],
   fail: ['fail-1'],
   fix: ['fix-1'],
+  gold: ['gold-1'],
   map: ['map-1'],
   place: ['place-1'],
   point: ['point-1'],
