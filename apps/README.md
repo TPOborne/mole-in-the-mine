@@ -14,4 +14,5 @@ Run these from the top folder:
 - `npm test` for the unit tests
 - `npm run e2e` to play a round on three phone sizes in Chrome and check for leaked information
 - `SAFARI=1 npm run e2e` (in Git Bash) to do the same with an iPhone 14 in WebKit, after `npx playwright-core install webkit`
+- `SITE=https://mole-in-the-mine.tpoborne.workers.dev npm run e2e` to play that round on the live site
 - `npm run deploy` to check everything and put it online (needs `npx wrangler login` first)

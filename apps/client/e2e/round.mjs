@@ -1,6 +1,7 @@
 // Plays one round with three different phones against the real server,
 // and checks every message each phone receives for anything it should not know.
 // Usage: node e2e/round.mjs [folder for screenshots]
+// With SITE=https://... it tests a deployed site, at full speed, instead of starting a server.
 // With SAFARI=1 the iPhone uses WebKit, Safari's engine (first: npx playwright-core install webkit).
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
@@ -9,18 +10,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, devices, webkit } from 'playwright-core';
 
-const PORT = Number(process.env.PORT ?? 8799), URL_ = `http://127.0.0.1:${PORT}`, shots = process.argv[2];
+const PORT = Number(process.env.PORT ?? 8799), URL_ = process.env.SITE ?? `http://127.0.0.1:${PORT}`, shots = process.argv[2];
 const NAMES = ['Tom', 'Bea', 'Ben'];
 // Galaxy S25 Ultra, then an iPhone 14 in Safari and a Galaxy S23 in Chrome with their toolbars showing.
 const SCREENS = [{ width: 412, height: 915 }, { width: 390, height: 664 }, { width: 360, height: 647 }];
 const data = mkdtempSync(join(tmpdir(), 'mole-e2e-'));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const server = spawn(process.execPath, [join(import.meta.dirname, '../../../node_modules/wrangler/bin/wrangler.js'),
+const server = process.env.SITE ? null : spawn(process.execPath, [join(import.meta.dirname, '../../../node_modules/wrangler/bin/wrangler.js'),
   'dev', '--port', String(PORT), '--var', 'PACE:0.1', '--persist-to', data], { cwd: join(import.meta.dirname, '../../server'), stdio: 'pipe' });
 let serverLog = '';
-server.stdout.on('data', (d) => (serverLog += d));
-server.stderr.on('data', (d) => (serverLog += d));
+server?.stdout.on('data', (d) => (serverLog += d));
+server?.stderr.on('data', (d) => (serverLog += d));
 
 let browser, safari;
 const problems = [];
@@ -244,7 +245,8 @@ try {
   await browser?.close();
   await safari?.close();
   // Stops only the server started above, along with its own child processes.
-  if (process.platform === 'win32') try { execFileSync('taskkill', ['/pid', String(server.pid), '/T', '/F'], { stdio: 'ignore' }); } catch { /* already gone */ }
+  if (!server) { /* nothing was started */ }
+  else if (process.platform === 'win32') try { execFileSync('taskkill', ['/pid', String(server.pid), '/T', '/F'], { stdio: 'ignore' }); } catch { /* already gone */ }
   else server.kill();
   await wait(500);
   try { rmSync(data, { recursive: true, force: true }); } catch { /* Windows may hold the files a little longer */ }
