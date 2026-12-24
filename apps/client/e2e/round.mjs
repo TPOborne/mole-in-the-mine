@@ -1,12 +1,13 @@
 // Plays one round with three different phones against the real server,
 // and checks every message each phone receives for anything it should not know.
 // Usage: node e2e/round.mjs [folder for screenshots]
+// With SAFARI=1 the iPhone uses WebKit, Safari's engine (first: npx playwright-core install webkit).
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { chromium } from 'playwright-core';
+import { chromium, devices, webkit } from 'playwright-core';
 
 const PORT = Number(process.env.PORT ?? 8799), URL_ = `http://127.0.0.1:${PORT}`, shots = process.argv[2];
 const NAMES = ['Tom', 'Bea', 'Ben'];
@@ -21,7 +22,7 @@ let serverLog = '';
 server.stdout.on('data', (d) => (serverLog += d));
 server.stderr.on('data', (d) => (serverLog += d));
 
-let browser;
+let browser, safari;
 const problems = [];
 try {
   for (let i = 0; ; i++) {
@@ -30,8 +31,11 @@ try {
     await wait(250);
   }
   browser = await chromium.launch({ channel: 'chrome' });
+  if (process.env.SAFARI) safari = await webkit.launch();
   const phones = await Promise.all(NAMES.map(async (name, i) => {
-    const ctx = await browser.newContext({ viewport: SCREENS[i], deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    const ctx = safari && i === 1
+      ? await safari.newContext(devices['iPhone 14'])
+      : await browser.newContext({ viewport: SCREENS[i], deviceScaleFactor: 2, isMobile: true, hasTouch: true });
     const phone = { name, ctx, page: await ctx.newPage(), frames: [], tokens: new Set(), ids: new Set(), state: null };
     phone.watch = (page) => {
       page.on('pageerror', (e) => problems.push(`${name}: ${e}`));
@@ -75,6 +79,7 @@ try {
   for (const phone of phones) await button(phone, 'Reveal my role').click();
   await wait(700);
   await shot(phones[2], '4-role');
+  await shot(bea, '4-iphone-role');
   for (const phone of phones) await button(phone, 'Hide and start').click();
   await tom.page.locator('.scene canvas').waitFor();
 
@@ -109,6 +114,8 @@ try {
       assert.deepEqual(bea.state.game.hand, held);
       assert.equal(bea.state.room.you, 1);
       await settle(same);
+      await wait(900);
+      await shot(bea, '6-iphone-table');
     }
     const active = player.page;
     await active.getByText('Your turn', { exact: true }).waitFor();
@@ -147,6 +154,11 @@ try {
         await wait(1200);
         await shot(player, '5-turn');
         await shot(phones.find((p) => p !== player), '5-watching');
+      }
+      if (player === bea && best.card.t === 'path' && !tried.has('bea')) {
+        tried.add('bea');
+        await wait(500);
+        await shot(bea, '5-iphone-turn');
       }
       if (best.kind === 'p') await active.locator(`[data-p="${best.id}"]`).tap();
       else {
@@ -190,6 +202,7 @@ try {
   await Promise.all(phones.map((p) => p.page.getByText('End of round 1').waitFor()));
   await wait(450);
   await shot(phones[2], '8-round-end');
+  await shot(bea, '8-iphone-round-end');
   assert(await bea.page.getByRole('button', { name: 'Waiting for Tom' }).isDisabled());
   const { result } = tom.state.game.reveal;
 
@@ -224,11 +237,12 @@ try {
   const count = took.reduce((m, t) => ({ ...m, [t]: (m[t] ?? 0) + 1 }), {});
   console.log(`Passed: ${took.length} moves`, count, `ended by ${result.why}, won by the ${result.winner}. ${checked} messages checked, no leaks.`);
 } catch (e) {
-  if (shots && browser) for (const [i, c] of browser.contexts().entries()) await c.pages()[0]?.screenshot({ path: join(shots, `failed-${i}.png`) }).catch(() => {});
+  if (shots && browser) for (const [i, c] of [...browser.contexts(), ...(safari?.contexts() ?? [])].entries()) await c.pages()[0]?.screenshot({ path: join(shots, `failed-${i}.png`) }).catch(() => {});
   console.error(e, problems, serverLog.slice(-1500));
   process.exitCode = 1;
 } finally {
   await browser?.close();
+  await safari?.close();
   // Stops only the server started above, along with its own child processes.
   if (process.platform === 'win32') try { execFileSync('taskkill', ['/pid', String(server.pid), '/T', '/F'], { stdio: 'ignore' }); } catch { /* already gone */ }
   else server.kill();

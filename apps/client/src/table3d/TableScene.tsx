@@ -333,7 +333,7 @@ export default function TableScene(props: SceneProps) {
     <div className="scene" aria-hidden="true" style={{ width: props.region.width, height: props.region.height, maskImage: fade, WebkitMaskImage: fade }}>
       {/* Draws only when something changes, which keeps phones cool. */}
       <Canvas frameloop="demand" flat dpr={[1, sharpness]} shadows={{ type: PCFShadowMap }} camera={{ fov: FOV, near: 1, far: 160 }} gl={{ antialias: true, alpha: true }}>
-        <Quality busy={!!props.step} onSlow={() => setSharpness((d) => Math.max(1, d - 0.5))} />
+        <Quality busy={!!props.step || props.points.length > 0} onSlow={() => setSharpness((d) => Math.max(1, d - 0.5))} />
         <Contents {...props} seats={seats} />
       </Canvas>
     </div>
