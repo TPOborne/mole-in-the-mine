@@ -10,6 +10,7 @@ import {
 import type { Step } from '../playback';
 import type { Point } from '../useRoom';
 import { Avatar, MovingArm, noArm, poseArm } from './Avatar';
+import type { Waiting } from './gaze';
 import { aimAt, choreograph, newPose, PAD_SCALE, pileCount, pileHeight, sample, samplePoint, tipped, toolSpot, type Aim, type Motion } from './moves';
 import { BOARD_POINTS, CARD, cellSpot, FOV, framePose, LEAN_IN, nearestCell, pileSpots, seatAt, SIT_BACK, tablePoints, type Pose, type Region, type Spot } from './layout';
 
@@ -129,10 +130,12 @@ function Tip({ goal, motion, children }: { goal: number; motion: Motion | null; 
 }
 
 /** The card on the move, with its real face on one side and a card back on the other. */
-function Flying({ motion }: { motion: Motion }) {
+function Flying({ motion, focus }: { motion: Motion; focus: RefObject<Vector3 | null> }) {
   const group = useRef<Group>(null), pose = useMemo(newPose, []);
+  useEffect(() => () => { focus.current = null; }, [focus]);
   useFrame(({ invalidate }) => {
     sample(motion, performance.now(), pose);
+    focus.current = pose.pos;
     group.current?.position.copy(pose.pos);
     group.current?.quaternion.copy(pose.turn);
     group.current?.scale.setScalar(pose.scale);
@@ -227,12 +230,19 @@ const HERE: Spot = { x: 0, z: 0 };
 function Contents(p: SceneProps) {
   const { game, seats } = p, me = game.me;
   const colours = useMemo(() => seats.map((s) => s.colour), [seats]);
-  const places = useMemo(() => seats.map((_, i) => seatAt(i, me, game.n)), [seats, me, game.n]);
+  const places = useMemo(() => Array.from({ length: game.n }, (_, i) => seatAt(i, me, game.n)), [me, game.n]);
   const piles = useMemo(() => pileSpots(game.n), [game.n]);
   const back = cardMaterials(cardBackSVG());
   const pads = useMemo(() => colours.map((c) => new MeshLambertMaterial({ color: c, transparent: true, emissive: c })), [colours]);
   const aims = useMemo(() => new Map(p.points.map((q) => [q.from, aimAt(q.at, me, game.n, q.start)])), [p.points, me, game.n]);
   const playing = game.phase === 'turn';
+  const focus = useRef<Vector3 | null>(null), pointed = [...aims.values()].at(-1)?.at ?? null;
+  // The wait starts again with each turn, and when a Map leaves something to decide.
+  const waiting = useMemo((): Waiting | null => {
+    if (!playing) return null;
+    const s = places[game.cur]!;
+    return { player: game.cur, at: new Vector3(s.x, 1.95, s.z), you: game.cur === me, since: performance.now() };
+  }, [playing, game.cur, game.acted, places, me]);
   // Planned once, from the table as it stands when the move begins.
   const motion = useMemo(
     () => p.step && choreograph(p.step, { n: game.n, me, colours, broken: game.broken, deckCount: game.deckCount, discards: game.discards }),
@@ -268,7 +278,7 @@ function Contents(p: SceneProps) {
       );
     })}
     <Targets targets={p.targets} ghost={p.ghost} danger={p.danger} colour={colours[me]!} />
-    {motion && <Flying motion={motion} />}
+    {motion && <Flying motion={motion} focus={focus} />}
     {motion?.crash && <Crash motion={motion} at={motion.crash} />}
     <MyArm motion={motion?.player === me ? motion : null} aim={aims.get(me) ?? null} colour={colours[me]!} />
 
@@ -284,7 +294,8 @@ function Contents(p: SceneProps) {
           <mesh geometry={padShape} material={pad} position={[seat.tools.x, -0.02, seat.tools.z]} rotation={[0, seat.facing + Math.PI, 0]} receiveShadow />
           {/* Broken tools face you, not their owner, so you can read them. */}
           {broken.map((t, j) => <Card key={t} svg={cardSVG({ t: 'break', tools: [t] }, '')} spot={toolSpot(seat, game.broken[i]!, t)} y={0.01 + j * 0.004} scale={PAD_SCALE} />)}
-          {i !== me && <Avatar seat={seat} name={seats[i]!.name} colour={colours[i]!} cards={game.handCounts[i]!} active={active} away={seats[i]!.away} back={back} motion={motion?.player === i ? motion : null} aim={aims.get(i) ?? null} />}
+          {i !== me && <Avatar seat={seat} name={seats[i]!.name} colour={colours[i]!} cards={game.handCounts[i]!} active={active} away={seats[i]!.away} back={back} motion={motion?.player === i ? motion : null} aim={aims.get(i) ?? null}
+            order={i} n={game.n} waiting={waiting} focus={focus} pointed={pointed} calm={calm()} />}
         </group>
       );
     })}

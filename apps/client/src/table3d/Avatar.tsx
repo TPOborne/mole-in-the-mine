@@ -1,8 +1,9 @@
-import { memo, useEffect, useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { memo, useEffect, useMemo, useRef, type RefObject } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
 import { CapsuleGeometry, CylinderGeometry, MeshLambertMaterial, Quaternion, SphereGeometry, Vector3, type Group, type Material, type Mesh } from 'three';
 import { mix } from '../cardArt';
 import { cardShape, LABEL, labelTexture } from './assets';
+import { lookAt, RESTLESS_MS, staresAt, type Waiting } from './gaze';
 import type { Seat } from './layout';
 import { newPose, sample, samplePoint, type Aim, type Motion } from './moves';
 
@@ -107,10 +108,18 @@ function Fan({ count, back }: { count: number; back: Material[] }) {
   );
 }
 
-type Props = { seat: Seat; name: string; colour: string; cards: number; active: boolean; away: boolean; back: Material[]; motion: Motion | null; aim: Aim | null };
+type Props = { seat: Seat; name: string; colour: string; cards: number; active: boolean; away: boolean; back: Material[]; motion: Motion | null; aim: Aim | null;
+  /** This player's number, and how many are at the table. */
+  order: number; n: number;
+  waiting: Waiting | null;
+  /** The card on the move, which everyone follows with their eyes, or whoever is being pointed at. */
+  focus: RefObject<Vector3 | null>; pointed: Vector3 | null;
+  /** Leave out the idle fidgeting. Staring stays: it shows who is holding things up. */
+  calm: boolean;
+};
 const SHOULDER = new Vector3(0.72, 1.12, 0.1), RESTING = new Vector3(0.3, 0.82, 0.98);
 
-export const Avatar = memo(function Avatar({ seat, name, colour, cards, active, away, back, motion, aim }: Props) {
+export const Avatar = memo(function Avatar({ seat, name, colour, cards, active, away, back, motion, aim, order, n, waiting, focus, pointed, calm }: Props) {
   const label = useMemo(() => labelTexture(name, colour, active), [name, colour, active]);
   useEffect(() => () => label.dispose(), [label]);
   const [coat, sleeve] = useMemo(() => {
@@ -119,13 +128,64 @@ export const Avatar = memo(function Avatar({ seat, name, colour, cards, active, 
   }, [colour, away]);
   useEffect(() => () => { coat.dispose(); sleeve.dispose(); }, [coat, sleeve]);
 
-  // Turn the face up to 50° from the middle of the table towards the viewer.
+  // At rest, turn the face up to 50° from the middle of the table towards the viewer.
   const toViewer = Math.atan2(Math.sin(-seat.facing), Math.cos(-seat.facing));
   const look = Math.abs(toViewer) > 2.2 ? 0 : Math.max(-0.87, Math.min(0.87, toViewer));
 
   const body = useRef<Group>(null), arm = useMemo(noArm, []), pose = useMemo(newPose, []), moving = useRef(false);
   const home = useMemo(() => RESTING.clone().applyAxisAngle(UP, seat.facing).add(new Vector3(seat.x, 0, seat.z)), [seat]);
   useEffect(() => poseArm(arm, SHOULDER, RESTING, 1), [arm]);
+
+  // Heads turn, blink and fidget in short bursts, so that nothing is drawn in between.
+  const headRef = useRef<Group>(null), eyes = useRef<(Mesh | null)[]>([]), invalidate = useThree((s) => s.invalidate);
+  const idle = useRef({ yaw: 0, pitch: 0, tilt: 0, sway: 0, blink: -1e9 });
+  useEffect(() => {
+    if (away || calm) return;
+    let timer = 0;
+    const next = () => {
+      // Fewer fidgets each at a bigger table, to spare the battery.
+      timer = window.setTimeout(() => {
+        const some = (most: number) => (Math.random() * 2 - 1) * most;
+        idle.current = { yaw: some(0.5), pitch: some(0.12), tilt: some(0.14), sway: some(0.07), blink: performance.now() };
+        invalidate();
+        next();
+      }, (1400 + Math.random() * 2200) * Math.min(5, n - 1));
+    };
+    next();
+    return () => { window.clearTimeout(timer); idle.current = { yaw: 0, pitch: 0, tilt: 0, sway: 0, blink: -1e9 }; };
+  }, [away, calm, n, invalidate]);
+  const stareFrom = waiting && waiting.player !== order ? staresAt(waiting, order) : Infinity;
+  useEffect(() => {
+    if (stareFrom === Infinity) return;
+    const timer = window.setTimeout(() => invalidate(), Math.max(0, stareFrom - performance.now()) + 20);
+    return () => window.clearTimeout(timer);
+  }, [stareFrom, invalidate]);
+  useFrame((_, dt) => {
+    const h = headRef.current, b = body.current;
+    if (!h || !b) return;
+    const now = performance.now(), i = idle.current, watched = focus.current ?? pointed;
+    let yaw = look + i.yaw, pitch = -0.42 + i.pitch, tilt = i.tilt;
+    if (away) [yaw, pitch, tilt] = [0, 0.5, 0];
+    else if (watched) ({ yaw, pitch } = lookAt(seat, watched)), tilt = 0;
+    else if (waiting && now >= stareFrom) {
+      ({ yaw, pitch } = lookAt(seat, waiting.at));
+      if (waiting.you) pitch = -0.55;
+      // After a good while the staring comes with tilted heads.
+      tilt = now - waiting.since > RESTLESS_MS ? i.tilt * 2 : 0;
+    } else if (active) [yaw, pitch] = [look * 0.5 + i.yaw * 0.6, -0.15 + i.pitch]; // thinking it over
+    const t = 1 - Math.exp(-7 * Math.min(dt, 0.05));
+    let still = true;
+    const glide = (from: number, to: number) => {
+      if (Math.abs(to - from) < 0.01) return to;
+      still = false;
+      return from + (to - from) * t;
+    };
+    h.rotation.set(glide(h.rotation.x, pitch), glide(h.rotation.y, yaw), glide(h.rotation.z, tilt));
+    b.rotation.z = glide(b.rotation.z, motion || aim ? 0 : i.sway);
+    const shut = now - i.blink < 130;
+    for (const eye of eyes.current) if (eye) eye.scale.y = shut ? 0.015 : 0.1;
+    if (!still || shut) invalidate();
+  });
   useFrame(({ invalidate }) => {
     const b = body.current;
     if (!b) return;
@@ -156,11 +216,11 @@ export const Avatar = memo(function Avatar({ seat, name, colour, cards, active, 
         <mesh geometry={torso} material={coat} position={[0, 0.3, 0]} castShadow />
         <mesh geometry={ball} material={dark} position={[0, 0.62, 0.36]} scale={[0.5, 0.62, 0.45]} />
         {/* The table is seen from above, so heads look up, and partly towards the viewer. */}
-        <group position={[0, 1.95, 0.02]} rotation={[away ? 0.5 : -0.42, 0, 0]}>
-          <group rotation={[0, away ? 0 : look, 0]}>
+        <group position={[0, 1.95, 0.02]}>
+          <group ref={headRef} rotation-order="YXZ">
             <mesh geometry={head} material={skin} castShadow />
-            <mesh geometry={ball} material={dark} position={[-0.21, 0.04, 0.55]} scale={[0.075, 0.1, 0.05]} />
-            <mesh geometry={ball} material={dark} position={[0.21, 0.04, 0.55]} scale={[0.075, 0.1, 0.05]} />
+            <mesh ref={(m) => { eyes.current[0] = m; }} geometry={ball} material={dark} position={[-0.21, 0.04, 0.55]} scale={[0.075, 0.1, 0.05]} />
+            <mesh ref={(m) => { eyes.current[1] = m; }} geometry={ball} material={dark} position={[0.21, 0.04, 0.55]} scale={[0.075, 0.1, 0.05]} />
             <mesh geometry={ball} material={nose} position={[0, -0.1, 0.62]} scale={0.1} />
             <group position={[0, 0.2, -0.1]} rotation={[-0.3, 0, 0]}>
               <mesh geometry={dome} material={coat} castShadow />
