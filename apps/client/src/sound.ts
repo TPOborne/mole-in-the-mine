@@ -24,9 +24,14 @@ const wake = () => {
 };
 addEventListener('pointerdown', wake, { capture: true, passive: true });
 
+/** Names of clips used only in games run at home. See vite.config.ts. */
+declare const __PRIVATE_SOUNDS__: string[] | undefined;
+const PRIVATE = typeof __PRIVATE_SOUNDS__ === 'undefined' ? [] : __PRIVATE_SOUNDS__;
+
 const recorded = new Map<string, AudioBuffer[]>();
 async function load(c: AudioContext) {
-  await Promise.all(Object.entries(SOUND_FILES).flatMap(([name, files]) => files.map(async (file) => {
+  const files = { ...SOUND_FILES, ...Object.fromEntries(PRIVATE.map((name) => [name, [`private/${name}`]])) };
+  await Promise.all(Object.entries(files).flatMap(([name, files]) => files.map(async (file) => {
     try {
       const sound = await c.decodeAudioData(await (await fetch(`/sounds/${file}.wav`)).arrayBuffer());
       recorded.set(name, [...(recorded.get(name) ?? []), sound]);
