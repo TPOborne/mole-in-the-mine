@@ -10,11 +10,10 @@ export const fullDeck = (mode: Mode): Balance => ({ moles: 1, cards: DECK_SIZE[m
  * Moles and cards in play for 3 to 10 players, chosen by simulating bot games so that each side
  * wins about half its rounds where possible. More players dig faster, so bigger games get a
  * shorter deck, a second Mole, or both. With 3 players nothing changes.
- * Real games outrank the bots: 4 and 5 players have the full deck in Classic, at the family's request,
- * because the smaller one made it too easy for the Mole.
+ * The family tried the full deck with 4 and 5 players in Classic, and went back to these.
  */
 const BALANCE: Record<Mode, readonly (readonly [moles: number, cards: number])[]> = {
-  classic: [[1, 67], [1, 67], [1, 67], [2, 67], [2, 61], [2, 57], [2, 57], [2, 54]],
+  classic: [[1, 67], [1, 54], [1, 48], [2, 67], [2, 61], [2, 57], [2, 57], [2, 54]],
   calm: [[1, 49], [1, 49], [1, 37], [1, 33], [2, 49], [2, 49], [2, 45], [2, 41]],
   wild: [[1, 67], [1, 67], [1, 67], [1, 67], [1, 67], [1, 60], [1, 64], [1, 58]],
 };
