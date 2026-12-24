@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 
-const PORT = 8799, URL_ = `http://127.0.0.1:${PORT}`, shots = process.argv[2];
+const PORT = Number(process.env.PORT ?? 8799), URL_ = `http://127.0.0.1:${PORT}`, shots = process.argv[2];
 const NAMES = ['Tom', 'Bea', 'Ben'];
 const data = mkdtempSync(join(tmpdir(), 'mole-e2e-'));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -74,7 +74,7 @@ try {
   await wait(700);
   await shot(tom, '4-role');
   for (const phone of phones) await button(phone, 'Hide and start').click();
-  await tom.page.locator('.board').waitFor();
+  await tom.page.locator('.scene canvas').waitFor();
 
   // Play until the round ends.
   const took = [];
@@ -96,13 +96,14 @@ try {
       // A refresh and a dropped connection both lead back to the same seat and hand.
       await bea.page.close();
       await tom.page.locator('.pt.away').waitFor();
+      await wait(900);
       await shot(tom, '6-away');
       const held = bea.state.game.hand;
       bea.page = await bea.ctx.newPage();
       bea.watch(bea.page);
       bea.state = null;
       await bea.page.goto(tom.page.url());
-      await bea.page.locator('.board').waitFor();
+      await bea.page.locator('.scene canvas').waitFor();
       assert.deepEqual(bea.state.game.hand, held);
       assert.equal(bea.state.room.you, 1);
       await settle(same);
@@ -113,7 +114,7 @@ try {
       // React redraws just after a click, not during it.
       const click = (el) => { el.click(); return new Promise((done) => setTimeout(done)); };
       const found = [], options = () => [
-        ...[...document.querySelectorAll('.cell.ok,.cell.okx')].map((x) => ['cell', x.dataset.cell]),
+        ...[...document.querySelectorAll('.spot')].map((x) => ['cell', x.dataset.cell]),
         ...[...document.querySelectorAll('.pt.tg')].map((x) => ['p', x.dataset.p])];
       for (const id of [...document.querySelectorAll('[data-card]')].map((x) => x.dataset.card)) {
         await click(document.querySelector(`[data-card="${id}"]`));
@@ -138,13 +139,26 @@ try {
       if (await other.count()) await other.tap();
       await active.locator(`[data-card="${best.card.id}"]`).tap();
       if (best.rotated) await active.locator('[data-act=rot]').tap();
-      if (turn === 6 || (turn > 6 && !tried.has('shot') && best.card.t === 'path')) {
+      if (turn > 5 && !tried.has('shot') && best.card.t === 'path') {
         tried.add('shot');
-        await wait(350);
+        await wait(1200);
         await shot(player, '5-turn');
         await shot(phones.find((p) => p !== player), '5-watching');
       }
-      await active.locator(`[data-${best.kind}="${best.id}"]`).tap();
+      if (best.kind === 'p') await active.locator(`[data-p="${best.id}"]`).tap();
+      else {
+        // Tap the 3D board itself, once the camera has settled over the square.
+        const spot = active.locator(`.spot[data-cell="${best.id}"]`);
+        // It sits in the corner until the scene has drawn it, and moves while the camera does.
+        let at = null;
+        for (let still = 0; still < 4; ) {
+          const last = at;
+          at = await spot.boundingBox();
+          still = last && at.y > 100 && Math.hypot(at.x - last.x, at.y - last.y) < 0.5 ? still + 1 : 0;
+          await wait(40);
+        }
+        await active.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2);
+      }
       took.push(best.card.t);
     } else {
       await active.locator('[data-act=discard]').tap();

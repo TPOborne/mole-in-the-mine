@@ -4,7 +4,7 @@ import { ICON } from './icons';
 /* Card art from the pass-and-play game. It returns SVG text rather than elements so that
    the 3D table can turn the same art into textures. Colours and shapes are the only inputs. */
 
-const mix = (a: string, b: string, t: number) =>
+export const mix = (a: string, b: string, t: number) =>
   '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * t + parseInt(b.slice(i, i + 2), 16) * (1 - t)).toString(16).padStart(2, '0')).join('');
 
 const PATH = '#fbf3e4';
@@ -75,3 +75,8 @@ export function cardSVG(c: CardFace, colour: string): string {
   } else s += icon(c.t, 15, 7, 26);
   return s + '</svg>';
 }
+
+/** The back of every playing card: brown with a gold disc, so it never looks like a goal card. */
+export const cardBackSVG = () =>
+  wrap('#efe2c4', '<defs><pattern id="cb" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0v6" stroke="#c9952a55" stroke-width="1.2"/></pattern></defs>' + face('#5a3a22') + face('url(#cb)'),
+    '<circle cx="28" cy="20" r="6.5" fill="#c9952a" stroke="#efe2c4" stroke-width="1.4"/>');

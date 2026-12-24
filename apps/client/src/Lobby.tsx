@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { MAX_PLAYERS, MIN_PLAYERS } from '@mole/engine';
 import { COLOURS, NAME_MAX, type Profile, type RoomView } from '@mole/protocol';
 import { Avatar, Icon, MODES, RulesSheet, Sheet } from './ui';
+import { preload3D } from './Table';
 import type { RoomApi } from './useRoom';
 
 const NAME_KEY = 'mole-name';
@@ -54,6 +55,7 @@ export function Join({ room, api }: { room: RoomView; api: RoomApi }) {
 export function Lobby({ room, api }: { room: RoomView; api: RoomApi }) {
   const [sheet, setSheet] = useState<'me' | 'rules' | null>(null);
   const [copied, setCopied] = useState(false);
+  useEffect(preload3D, []);
   const me = room.you!, hosting = room.host === me, missing = MIN_PLAYERS - room.seats.length;
   const away = room.seats.find((s) => s.away);
   const link = `${location.origin}/${room.code}`;

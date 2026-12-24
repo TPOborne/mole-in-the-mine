@@ -1,11 +1,23 @@
-import { useEffect, useRef, useState } from 'react';
-import { affectedTools, anyBroken, edges, flip, GOALS, handSize, key, legalCells, TOOLS, type Card, type PlayerView, type Tool } from '@mole/engine';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { affectedTools, anyBroken, edges, flip, GOALS, handSize, key, legalCells, TOOLS, type Card, type Cell, type PlayerView, type Tool } from '@mole/engine';
 import type { RoomView } from '@mole/protocol';
 import { Board } from './Board';
 import { cardSVG, goalSVG } from './cardArt';
 import { ICON } from './icons';
 import { Avatar, buzz, ClaimDot, describe, Icon, MODES, Portrait, ROLE_TEXT, RulesSheet, Sheet, Svg, TOOL_NAME } from './ui';
+import type { Region } from './table3d/layout';
 import type { RoomApi, RoomState } from './useRoom';
+
+const load3D = () => import('./table3d/TableScene');
+const TableScene = lazy(load3D);
+/** Fetch the 3D table while people are still in the lobby. */
+export const preload3D = () => void load3D().catch(() => {});
+
+/** Phones and browsers without WebGL 2 get the flat board instead. */
+const has3D = (() => {
+  let known: boolean | null = null;
+  return () => (known ??= !!document.createElement('canvas').getContext('webgl2'));
+})();
 
 const columns = (n: number) => (n <= 3 ? n : n === 4 ? 2 : n <= 6 ? 3 : Math.ceil(n / 2));
 const LABEL = { break: 'Break', fix: 'Fix', map: 'Map', rock: 'Rockfall' } as const;
@@ -31,6 +43,26 @@ function useFit(n: number) {
   return fit;
 }
 
+/** Measures the free space between the controls, where the table goes. */
+function useRegion() {
+  const stage = useRef<HTMLDivElement>(null);
+  const [region, setRegion] = useState<Region | null>(null);
+  useLayoutEffect(() => {
+    const el = stage.current;
+    if (!el) return;
+    const measure = () => {
+      const box = el.getBoundingClientRect(), wide = innerWidth > 480;
+      setRegion({ width: innerWidth, height: innerHeight, top: box.top, bottom: box.bottom, left: wide ? 16 : 8, right: innerWidth - (wide ? 16 : 8) });
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    watch.observe(document.documentElement);
+    return () => watch.disconnect();
+  }, []);
+  return [stage, region] as const;
+}
+
 type SheetName = { type: 'peek'; goal: number } | { type: 'menu' | 'rules' | 'log' } | null;
 
 export function Table({ state, game, api }: { state: RoomState; game: PlayerView; api: RoomApi }) {
@@ -40,6 +72,16 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
   const [sheet, setSheet] = useState<SheetName>(null);
   const [eye, setEye] = useState(false);
   const fit = useFit(game.n);
+  const solid = has3D();
+  const [stage, region] = useRegion();
+  const markers = useRef(new Map<string, HTMLElement>());
+  /** The player's own choice of view, until the next turn. */
+  const [view, setView] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!solid) return;
+    document.body.classList.add('solid');
+    return () => document.body.classList.remove('solid');
+  }, [solid]);
 
   const over = game.phase !== 'turn', myTurn = !over && game.cur === me, canPlay = myTurn && !game.acted;
   const card = game.hand.find((c) => c.id === sel) ?? null;
@@ -59,6 +101,7 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
         setSel(null);
         setFlipped(false);
       }
+      if (e.type === 'turn') setView(null);
       if (e.type === 'turn') setSheet((s) => (s?.type === 'peek' ? null : s));
     }
   }, [state, events, me]);
@@ -113,6 +156,15 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
   const dug = events.find((e) => e.type === 'dig'), used = events.find((e) => e.type === 'use');
   const drew = events.some((e) => e.type === 'draw' && e.p === me) ? game.hand.at(-1)?.id : undefined;
   const slots = handSize(game.n);
+  const flips = new Set(events.flatMap((e) => (e.type === 'reveal' ? e.goal : [])));
+  const ghost = card?.t === 'path' ? { e: flipped ? flip(card.e) : card.e, dead: card.dead } : null;
+  const dropped = dug?.type === 'dig' ? key(dug.cell) : null;
+  const close = view ?? myTurn;
+  const cellOf = (k: string): Cell => ({ c: Number(k.split(',')[0]), r: Number(k.split(',')[1]) });
+  const tapped = (cell: Cell) => tapCell(key(cell), GOALS.findIndex((g) => key(g) === key(cell)));
+  const targetCells = [...targets].map(cellOf);
+  // With nothing selected, the goals you have checked can be tapped to claim them.
+  const tappable = card ? targetCells : myTurn ? GOALS.filter((_, i) => game.known[i]) : [];
 
   return <>
     <div className="topbar">
@@ -127,7 +179,7 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
       </button>
     </div>
 
-    <div className={`players${canPlay && (card?.t === 'break' || card?.t === 'fix') ? ' choosing' : ''}`} style={{ gridTemplateColumns: `repeat(${columns(game.n)},minmax(0,1fr))` }}>
+    <div className={`players${columns(game.n) > 3 ? ' compact' : ''}${canPlay && (card?.t === 'break' || card?.t === 'fix') ? ' choosing' : ''}`} style={{ gridTemplateColumns: `repeat(${columns(game.n)},minmax(0,1fr))` }}>
       {seats.map((s, p) => (
         <button key={p} data-p={p} className={`pt${p === game.cur ? ' cur' : ''}${players.has(p) ? ' tg' : ''}${s.away ? ' away' : ''}`}
           style={{ '--pc': s.colour, '--rc': card?.t === 'break' ? 'var(--red)' : 'var(--green)' }}
@@ -144,16 +196,37 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
       ))}
     </div>
 
-    <div className="felt">
-      <Board game={game} seats={seats} targets={targets} danger={card?.t === 'rock'} onCell={tapCell} style={{ '--cw': `${fit.cell.toFixed(2)}px` }}
-        ghost={card?.t === 'path' ? { e: flipped ? flip(card.e) : card.e, dead: card.dead } : null}
-        flipped={new Set(events.flatMap((e) => (e.type === 'reveal' ? e.goal : [])))}
-        dropped={dug?.type === 'dig' ? key(dug.cell) : null} />
+    {solid ? (
+      <div className="stage" ref={stage}>
+        {region && (
+          <Suspense>
+            <TableScene game={game} seats={seats} region={region} close={close} targets={targetCells} ghost={ghost} danger={card?.t === 'rock'}
+              dropped={dropped} flipped={flips} tappable={tappable} onCell={tapped} markers={markers} />
+          </Suspense>
+        )}
+        <div className="spots">
+          {tappable.map((cell) => {
+            const k = key(cell);
+            return (
+              <button key={k} className="spot" data-cell={k} aria-label={`${card ? 'Play on' : 'Claim'} column ${cell.c + 1}, row ${cell.r + 1}`} onClick={() => tapped(cell)}
+                ref={(el) => { if (el) markers.current.set(k, el); else markers.current.delete(k); }} />
+            );
+          })}
+        </div>
+      </div>
+    ) : (
+      <div className="felt">
+        <Board game={game} seats={seats} targets={targets} danger={card?.t === 'rock'} onCell={tapCell} style={{ '--cw': `${fit.cell.toFixed(2)}px` }}
+          ghost={ghost} flipped={flips} dropped={dropped} />
+      </div>
+    )}
+
+    <div className="statusrow">
+      <button className={`status${warn ? ' warn' : ''}`} onClick={() => setSheet({ type: 'log' })}><Icon name={warn ? 'warn' : 'info'} /><span>{status}</span></button>
+      {solid && <button className="view" aria-label={close ? 'See the whole table' : 'Look closer at the board'} onClick={() => setView(!close)}><Icon name={close ? 'zoomout' : 'zoomin'} /></button>}
     </div>
 
-    <button className={`status${warn ? ' warn' : ''}`} onClick={() => setSheet({ type: 'log' })}><Icon name={warn ? 'warn' : 'info'} /><span>{status}</span></button>
-
-    <div className={`hand${card ? ' has' : ''}${myTurn && game.acted ? ' done' : ''}`} style={{ gridTemplateColumns: `repeat(${Math.max(slots, 6)},minmax(0,1fr))` }}>
+    <div className={`hand${card ? ' has' : ''}${myTurn && game.acted ? ' done' : ''}`} style={{ gridTemplateColumns: `repeat(${slots},calc((100% - 40px) / 6))` }}>
       {game.hand.map((c) => (
         <button key={c.id} data-card={c.id} aria-pressed={c.id === sel} aria-label={`${c.t === 'path' ? (c.dead ? 'Dead end' : 'Tunnel') : LABEL[c.t]} card`}
           className={`card${c.id === sel ? ' sel' : ''}${c.id === sel && flipped ? ' turned' : ''}${c.id === drew ? ' new' : ''}`} onClick={() => select(c)}>
