@@ -36,7 +36,7 @@ try {
   const phones = await Promise.all(NAMES.map(async (name, i) => {
     const ctx = safari && i === 1
       ? await safari.newContext(devices['iPhone 14'])
-      : await browser.newContext({ viewport: SCREENS[i], deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+      : await browser.newContext({ viewport: SCREENS[i], reducedMotion: i === 2 ? 'reduce' : null, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
     const phone = { name, ctx, page: await ctx.newPage(), frames: [], tokens: new Set(), ids: new Set(), state: null };
     phone.watch = (page) => {
       page.on('pageerror', (e) => problems.push(`${name}: ${e}`));

@@ -55,7 +55,9 @@ export function land(v: PlayerView, e: GameEvent, final: PlayerView): PlayerView
 export const lastMove = (log: GameEvent[]): GameEvent | null =>
   log.findLast((e) => e.type === 'dig' || e.type === 'use' || e.type === 'rock' || e.type === 'discard') ?? null;
 
-const still = () => document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches;
+/* Moves are acted out even on phones set to reduce motion, as the arms are how you
+   see who did what. Only the extras, such as the gliding camera, are left out there. */
+const still = () => document.hidden;
 
 type Running = { timers: number[]; from: PlayerView; final: PlayerView };
 

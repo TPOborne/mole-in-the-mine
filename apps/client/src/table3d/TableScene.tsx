@@ -39,6 +39,7 @@ const boardMat = new MeshLambertMaterial({ map: boardTexture, emissive: '#ffffff
 const outline = (color: string) => new MeshBasicMaterial({ map: outlineTexture, color, transparent: true, depthWrite: false, toneMapped: false });
 const marks = { gold: outline('#f5b83d'), red: outline('#ef5a44'), blue: outline('#4fa3d6') };
 const tokens = { gold: new MeshLambertMaterial({ color: '#f5b83d', emissive: '#f5b83d', emissiveIntensity: 0.35 }), coal: lambert('#24201d') };
+/** Leaves out the extras for people who ask for less motion. The arms always move: they show who did what. */
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Glides the camera to frame the board (your turn) or the whole table (watching). */
@@ -230,7 +231,7 @@ function Contents(p: SceneProps) {
   const piles = useMemo(() => pileSpots(game.n), [game.n]);
   const back = cardMaterials(cardBackSVG());
   const pads = useMemo(() => colours.map((c) => new MeshLambertMaterial({ color: c, transparent: true, emissive: c })), [colours]);
-  const aims = useMemo(() => new Map((calm() ? [] : p.points).map((q) => [q.from, aimAt(q.at, me, game.n, q.start)])), [p.points, me, game.n]);
+  const aims = useMemo(() => new Map(p.points.map((q) => [q.from, aimAt(q.at, me, game.n, q.start)])), [p.points, me, game.n]);
   const playing = game.phase === 'turn';
   // Planned once, from the table as it stands when the move begins.
   const motion = useMemo(
