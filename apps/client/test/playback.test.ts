@@ -40,7 +40,7 @@ it('ends every played-back move on exactly the table the server sent', () => {
 it('carries a card from its player to the right square', () => {
   const broken = [0, 1, 2].map(() => ({ pick: false, lamp: false, cart: false }));
   const event: GameEvent = { type: 'dig', p: 1, cell: { c: 3, r: 2 }, e: [true, false, true, false], dead: false };
-  const m = choreograph({ event, start: 0, ms: 1200 }, { n: 3, me: 0, colours: ['#f2c94c', '#5bb0e0', '#e86f8a'], broken, deckCount: 40, discards: 0 })!;
+  const m = choreograph({ event, start: 0, ms: 1200, suspense: false }, { n: 3, me: 0, colours: ['#f2c94c', '#5bb0e0', '#e86f8a'], broken, deckCount: 40, discards: 0 })!;
   const seat = seatAt(1, 0, 3), start = sample(m, 0, newPose()), end = sample(m, 1000, newPose()), to = cellSpot(event.cell);
   expect(Math.hypot(start.pos.x - seat.x, start.pos.z - seat.z)).toBeLessThan(1.2);
   expect([end.pos.x, end.pos.z]).toEqual([to.x, to.z]);

@@ -54,7 +54,8 @@ export function pileSpots(n: number): { deck: Spot; discard: Spot } {
   return { deck: { x: STRIP.x, z }, discard: { x: -STRIP.x, z } };
 }
 
-export type Pose = { pitch: number; distance: number; rise: number };
+/** `side` is how far the camera has moved to the right. */
+export type Pose = { pitch: number; distance: number; rise: number; side: number };
 export type Region = { width: number; height: number; top: number; bottom: number; left: number; right: number };
 type Point = [number, number, number];
 
@@ -71,21 +72,26 @@ export function tablePoints(n: number): Point[] {
   return [...box(TABLE.w / 2, -2, 2), ...box(2, -TABLE.d / 2, 6.3), ...others.flatMap((s) => box(0.55, 0, 0, 3.5).map(([x, y]): Point => [s.x + x, y, s.z]))];
 }
 
+/** The goals, with whoever is leaning over them from the far side. */
+export const GOAL_POINTS: Point[] = [...box(3.5, -6, -1.6), ...box(4.3, -7, -7, 2.9)];
+/** A player, from their hands to their name. */
+export const playerPoints = (s: Spot): Point[] => [...box(1.6, 0, 1), ...box(1.6, 0, 0, 3.7)].map(([dx, y, dz]) => [s.x + dx, y, s.z + dz]);
+
 /** Screen position of a point, from -1 to 1 across and up the whole canvas, before it is shifted onto the region. */
-export function project([x, y, z]: Point, { pitch, distance, rise }: Pose, aspect: number) {
+export function project([x, y, z]: Point, { pitch, distance, rise, side }: Pose, aspect: number) {
   const sin = Math.sin(pitch), cos = Math.cos(pitch);
   const depth = distance - y * sin - z * cos;
-  return { x: x / (depth * halfTan * aspect), y: (y * cos - z * sin - rise) / (depth * halfTan) };
+  return { x: (x - side) / (depth * halfTan * aspect), y: (y * cos - z * sin - rise) / (depth * halfTan) };
 }
 
 /** The closest camera at this pitch that fits every point into the free part of the screen, centred. */
-export function framePose(points: Point[], pitch: number, view: Region): Pose {
+export function framePose(points: Point[], pitch: number, view: Region, side = 0): Pose {
   const aspect = view.width / view.height;
   const maxX = (view.right - view.left) / view.width, maxY = (view.bottom - view.top) / view.height;
   const centred = (distance: number) => {
-    let lo = -20, hi = 20, pose: Pose = { pitch, distance, rise: 0 }, top = 0;
+    let lo = -20, hi = 20, pose: Pose = { pitch, distance, rise: 0, side }, top = 0;
     for (let i = 0; i < 30; i++) {
-      pose = { pitch, distance, rise: (lo + hi) / 2 };
+      pose = { pitch, distance, rise: (lo + hi) / 2, side };
       const ys = points.map((p) => project(p, pose, aspect).y);
       top = Math.max(...ys);
       if (top + Math.min(...ys) > 0) lo = pose.rise;

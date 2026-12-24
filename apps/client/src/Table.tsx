@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { affectedTools, anyBroken, edges, flip, GOALS, handSize, key, legalCells, TOOLS, type Card, type Cell, type GameEvent, type PlayerView, type Tool } from '@mole/engine';
 import type { RoomView } from '@mole/protocol';
 import { Board } from './Board';
@@ -7,7 +7,7 @@ import { ICON } from './icons';
 import { Avatar, buzz, ClaimDot, describe, Icon, MODES, Portrait, ROLE_TEXT, RulesSheet, Sheet, Svg, TOOL_NAME } from './ui';
 import { has3D } from './device';
 import { isMuted, play, setMuted, soundFor } from './sound';
-import { usePlayback } from './playback';
+import { FINALE, usePlayback, type Step } from './playback';
 import type { Region } from './table3d/layout';
 import type { RoomApi, RoomState } from './useRoom';
 
@@ -85,6 +85,22 @@ function useRegion() {
     return () => watch.disconnect();
   }, []);
   return [stage, region] as const;
+}
+
+/** Says who it was, as the helmet pops off. */
+function Unmasking({ step, names, you }: { step: Step; names: { name: string; colour: string }[]; you: boolean }) {
+  const [told, setTold] = useState(false);
+  useEffect(() => {
+    const t = window.setTimeout(() => setTold(true), step.start + step.ms * FINALE.pop - performance.now());
+    return () => window.clearTimeout(t);
+  }, [step]);
+  const many = names.length > 1;
+  return (
+    <div key={String(told)} className="finale" role="status">
+      {told ? <span>{names.map((n, i) => <span key={i}>{i > 0 && ' and '}<b style={{ color: n.colour }}>{i > 0 && n.name === 'You' ? 'you' : n.name}</b></span>)} {many || you ? 'were' : 'was'} the {many ? 'Moles' : 'Mole'}!</span>
+        : <span>The {many ? 'Moles were' : 'Mole was'}…</span>}
+    </div>
+  );
 }
 
 type SheetName = { type: 'peek'; goal: number } | { type: 'menu' | 'rules' | 'log' } | null;
@@ -186,8 +202,14 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
   const trouble = wrecked.length > 1 ? `${wrecked.length} broken tools` : wrecked.length ? `Broken ${TOOL_NAME[wrecked[0]!]}` : '';
   const waitingFor = seats[table.cur]!;
   const reached = landed.some((e) => e.type === 'reveal');
+  const ending = useMemo(() => {
+    if (!game.reveal) return null;
+    const { roles, result } = game.reveal;
+    return { moles: roles.flatMap((r, p) => (r === 'mole' ? [p] : [])), winner: result.winner };
+  }, [game.reveal]);
   const [status, warn] = ((): [string, boolean?] => {
-    if (over && reached) return [game.reveal?.result.winner === 'miners' ? 'The tunnel broke through to the gold!' : 'The tunnel hit coal!'];
+    if (over && reached) return [{ gold: 'The tunnel broke through to the gold!', coal: 'The tunnel hit coal!', out: 'The cards ran out!' }[game.reveal!.result.why]];
+    if (step?.suspense) return ['The tunnel has reached a goal…'];
     if (!card || !canPlay) {
       const last = game.log.map((e) => describe(e, seats, me)).filter(Boolean).at(-1);
       if (canPlay && trouble) return [`${trouble} · ${game.hand.some((c) => c.t === 'fix' && affectedTools(c, me, me, game.broken).length) ? 'play your Fix card' : 'you can’t dig'}`, true];
@@ -224,7 +246,7 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
     <div className="topbar">
       <button className="ib" aria-label="Menu" onClick={() => setSheet({ type: 'menu' })}><Icon name="menu" /></button>
       <button className="ttl" aria-label="See this round’s moves" onClick={() => setSheet({ type: 'log' })}>
-        <b><span className="tn">{table.cur === me ? 'Your turn' : `${waitingFor.name}’s turn`}</span><span className="deck" aria-label={`${table.deckCount} cards left`}><i />{table.deckCount}</span></b>
+        <b><span className="tn">{over && (reached || step?.suspense) ? 'End of the round' : table.cur === me ? 'Your turn' : `${waitingFor.name}’s turn`}</span><span className="deck" aria-label={`${table.deckCount} cards left`}><i />{table.deckCount}</span></b>
         <span className={brief && warn ? 'warn' : ''}>{brief ? status : `Round ${game.round} of 3 · ${table.deckCount ? `${table.deckCount} cards left to draw` : 'no cards left to draw'}`}</span>
       </button>
       <button className={`ib${eye ? ' down' : ''}`} aria-label="Hold to see your role" onContextMenu={(e) => e.preventDefault()}
@@ -260,7 +282,7 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
         {region && (
           <Fallback onFail={() => setSolid(false)}><Suspense>
             <TableScene game={table} seats={seats} region={region} close={close} targets={targetCells} ghost={ghost} danger={card?.t === 'rock'}
-              step={step} points={points} tappable={tappable} onCell={tapped} markers={markers} />
+              step={step} points={points} ending={ending} tappable={tappable} onCell={tapped} markers={markers} />
           </Suspense></Fallback>
         )}
         <div className="spots">
@@ -300,6 +322,8 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
       </div>
     ) : actions()}
 
+    {step?.suspense && !reached && <div className="finale" role="status">Is it the gold?</div>}
+    {step?.event.type === 'roundEnd' && ending && <Unmasking step={step} names={ending.moles.map((p) => ({ name: p === me ? 'You' : seats[p]!.name, colour: seats[p]!.colour }))} you={ending.moles.includes(me)} />}
     {hit && (
       <div key={hit.at} className="hit" role="alert">
         <span className="jam"><i><Svg html={ICON[hit.tool]} /></i></span>

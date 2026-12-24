@@ -7,12 +7,13 @@ import { boardSVG, cardBackSVG, cardSVG, goalBackSVG, mix, tunnelSVG } from '../
 import {
   boardShape, boardTexture, cardMaterials, cardShape, feltShape, ghostMaterials, markShape, outlineTexture, padShape, tableShape, tokenRing, tokenShape,
 } from './assets';
-import type { Step } from '../playback';
+import { FINALE, TURNED, type Step } from '../playback';
 import type { Point } from '../useRoom';
-import { Avatar, MovingArm, noArm, poseArm } from './Avatar';
+import { Avatar, type Gaze, MovingArm, noArm, poseArm } from './Avatar';
 import type { Waiting } from './gaze';
+import { reactTo, type Ending, type Mood } from './moods';
 import { aimAt, choreograph, newPose, PAD_SCALE, pileCount, pileHeight, sample, samplePoint, tipped, toolSpot, type Aim, type Motion } from './moves';
-import { BOARD_POINTS, CARD, cellSpot, FOV, framePose, LEAN_IN, nearestCell, pileSpots, seatAt, SIT_BACK, tablePoints, type Pose, type Region, type Spot } from './layout';
+import { BOARD_POINTS, CARD, cellSpot, FOV, framePose, GOAL_POINTS, LEAN_IN, nearestCell, pileSpots, playerPoints, seatAt, SIT_BACK, tablePoints, type Pose, type Region, type Spot } from './layout';
 
 export type SceneProps = {
   game: PlayerView;
@@ -27,6 +28,8 @@ export type SceneProps = {
   /** The move being acted out, if any. */
   step: Step | null;
   points: Point[];
+  /** Who the Moles were, once the round is over. Only used when the time comes to unmask them. */
+  ending: Ending | null;
   /** A tap on the board, matched to the closest of `tappable`. */
   tappable: Cell[];
   onCell: (cell: Cell) => void;
@@ -43,28 +46,35 @@ const tokens = { gold: new MeshLambertMaterial({ color: '#f5b83d', emissive: '#f
 /** Leaves out the extras for people who ask for less motion. The arms always move: they show who did what. */
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** Glides the camera to frame the board (your turn) or the whole table (watching). */
-function Camera({ region, close, n }: Pick<SceneProps, 'region' | 'close'> & { n: number }) {
+/** Glides the camera to frame the board (your turn), the whole table (watching), or whatever the drama is about. */
+function Camera({ region, close, n, shot }: Pick<SceneProps, 'region' | 'close'> & { n: number; shot: typeof GOAL_POINTS | 'table' | null }) {
   const camera = useThree((s) => s.camera) as PerspectiveCamera, invalidate = useThree((s) => s.invalidate);
-  const goal = useMemo(() => framePose(close ? BOARD_POINTS : tablePoints(n), close ? LEAN_IN : SIT_BACK, region), [region, close, n]);
+  const goal = useMemo(() => {
+    if (shot && shot !== 'table') {
+      const xs = shot.map(([x]) => x);
+      return framePose(shot, SIT_BACK, region, (Math.min(...xs) + Math.max(...xs)) / 2);
+    }
+    const board = close && !shot;
+    return framePose(board ? BOARD_POINTS : tablePoints(n), board ? LEAN_IN : SIT_BACK, region);
+  }, [region, close, n, shot]);
   const at = useRef<Pose | null>(null);
   useEffect(() => invalidate(), [goal, invalidate]);
   useFrame((_, dt) => {
-    const now = at.current, t = now && !calm() ? 1 - Math.exp(-9 * Math.min(dt, 0.05)) : 1;
+    const now = at.current, t = now && !calm() ? 1 - Math.exp(-(shot ? 4.5 : 9) * Math.min(dt, 0.05)) : 1;
     const mix = (k: keyof Pose) => {
       const v = now ? now[k] + (goal[k] - now[k]) * t : goal[k];
       return Math.abs(v - goal[k]) < 0.002 ? goal[k] : v;
     };
-    const pose = (at.current = { pitch: mix('pitch'), distance: mix('distance'), rise: mix('rise') });
+    const pose = (at.current = { pitch: mix('pitch'), distance: mix('distance'), rise: mix('rise'), side: mix('side') });
     const sin = Math.sin(pose.pitch), cos = Math.cos(pose.pitch);
-    camera.position.set(0, pose.rise * cos + pose.distance * sin, -pose.rise * sin + pose.distance * cos);
+    camera.position.set(pose.side, pose.rise * cos + pose.distance * sin, -pose.rise * sin + pose.distance * cos);
     camera.rotation.set(-pose.pitch, 0, 0);
     camera.aspect = region.width / region.height;
     // Shift the picture so that its middle is the middle of the free space, not of the screen.
     const { width: w, height: h } = region;
     camera.setViewOffset(w, h, w / 2 - (region.left + region.right) / 2, h / 2 - (region.top + region.bottom) / 2, w, h);
     camera.updateMatrixWorld();
-    if (pose.pitch !== goal.pitch || pose.distance !== goal.distance || pose.rise !== goal.rise) invalidate();
+    if (pose.pitch !== goal.pitch || pose.distance !== goal.distance || pose.rise !== goal.rise || pose.side !== goal.side) invalidate();
   }, -1);
   return null;
 }
@@ -84,17 +94,27 @@ function Markers({ cells, markers, region }: { cells: Cell[]; markers: SceneProp
   return null;
 }
 
-/** Turns a goal card over when it is reached. */
-function Flip({ on, children }: { on: boolean; children: React.ReactNode }) {
+/** Turns a goal card over when it is reached: `slow` lifts it edge-on bit by bit, and `on` brings it down again face up. */
+function Flip({ on, slow, children }: { on: boolean; slow: Step | null; children: React.ReactNode }) {
   const group = useRef<Group>(null), left = useRef(0), invalidate = useThree((s) => s.invalidate);
   useEffect(() => {
-    if (!on || calm()) return;
+    if (!on) return;
     left.current = 1;
     invalidate();
   }, [on, invalidate]);
   useFrame((_, dt) => {
     const g = group.current;
-    if (!g || left.current <= 0) return;
+    if (!g) return;
+    if (slow && !on) {
+      // It lifts a corner, hangs there trembling, and only then goes over.
+      const t = Math.min(1, (performance.now() - slow.start) / (slow.ms * TURNED)), smooth = (k: number) => { const c = Math.min(1, Math.max(0, k)); return c * c * (3 - 2 * c); };
+      const lift = 0.3 * smooth((t - 0.15) / 0.3) + 0.7 * smooth((t - 0.72) / 0.28), shiver = calm() ? 0 : 0.025 * Math.sin(t * 90) * smooth((t - 0.4) / 0.1) * smooth((0.8 - t) / 0.1);
+      g.rotation.z = -(lift + shiver) * (Math.PI / 2);
+      g.position.y = Math.abs(Math.sin(g.rotation.z)) * 0.7;
+      invalidate();
+      return;
+    }
+    if (left.current <= 0) return;
     left.current = Math.max(0, left.current - Math.min(dt, 0.05) / 0.45);
     const k = left.current ** 2;
     g.rotation.z = (k * Math.PI) / 2;
@@ -104,12 +124,10 @@ function Flip({ on, children }: { on: boolean; children: React.ReactNode }) {
   return <group ref={group}>{children}</group>;
 }
 
-const Card = memo(function Card({ svg, spot, y = 0.02, scale = 1, flip = false }: {
-  svg: string; spot: Spot; y?: number; scale?: number; flip?: boolean;
-}) {
+const Card = memo(function Card({ svg, spot, y = 0.02, scale = 1 }: { svg: string; spot: Spot; y?: number; scale?: number }) {
   return (
     <group position={[spot.x, y, spot.z]} scale={scale}>
-      <Flip on={flip}><mesh geometry={cardShape} material={cardMaterials(svg)} castShadow receiveShadow /></Flip>
+      <mesh geometry={cardShape} material={cardMaterials(svg)} castShadow receiveShadow />
     </group>
   );
 });
@@ -236,7 +254,7 @@ function Contents(p: SceneProps) {
   const pads = useMemo(() => colours.map((c) => new MeshLambertMaterial({ color: c, transparent: true, emissive: c })), [colours]);
   const aims = useMemo(() => new Map(p.points.map((q) => [q.from, aimAt(q.at, me, game.n, q.start)])), [p.points, me, game.n]);
   const playing = game.phase === 'turn';
-  const focus = useRef<Vector3 | null>(null), pointed = [...aims.values()].at(-1)?.at ?? null;
+  const focus = useRef<Vector3 | null>(null);
   // The wait starts again with each turn, and when a Map leaves something to decide.
   const waiting = useMemo((): Waiting | null => {
     if (!playing) return null;
@@ -249,11 +267,52 @@ function Contents(p: SceneProps) {
     [p.step], // eslint-disable-line -- later changes to the table are part of the move
   );
 
+  const drama = useMemo(() => {
+    const step = p.step, e = step?.event;
+    if (!step || !e) return null;
+    if (e.type === 'reveal') return { reveal: step, finale: null, spot: cellSpot(GOALS[e.goal]!) };
+    return e.type === 'roundEnd' && p.ending ? { reveal: null, finale: step, ...p.ending } : null;
+  }, [p.step, p.ending]);
+  // Reactions carry on into the next step, as the player draws and the turn passes.
+  const latest = useRef<Map<number, Mood> | null>(null);
+  useMemo(() => { latest.current = (p.step && reactTo(p.step, game.n)) ?? latest.current; }, [p.step, game.n]);
+  const [zoomed, setZoomed] = useState(false);
+  useEffect(() => {
+    if (!drama?.finale) return;
+    const { start, ms } = drama.finale, at = (share: number, on: boolean) => window.setTimeout(() => setZoomed(on), start + ms * share - performance.now());
+    const timers = [at(FINALE.zoom, true), at(FINALE.cheer, false)];
+    return () => { timers.forEach((t) => window.clearTimeout(t)); setZoomed(false); };
+  }, [drama]);
+  // You cannot see yourself, so if you were the only Mole there is just everybody staring at you.
+  const shot = useMemo(() => {
+    if (drama?.reveal) return GOAL_POINTS;
+    const others = drama?.finale && zoomed ? drama.moles.filter((m) => m !== me).flatMap((m) => playerPoints(places[m]!)) : [];
+    return others.length ? others : drama ? 'table' : null;
+  }, [drama, zoomed, places, me]);
+  const cast = useMemo(() => places.map((seat, i): { mood: Mood | null; gaze: Gaze | null; unmask: { start: number; pop: number } | null } => {
+    if (drama?.reveal) return {
+      mood: drama.reveal.suspense ? { kind: 'hunch', start: drama.reveal.start, ms: drama.reveal.ms } : null,
+      gaze: { at: new Vector3(drama.spot.x, 0.3, drama.spot.z), until: Infinity }, unmask: null,
+    };
+    if (drama?.finale) {
+      const { start, ms } = drama.finale, mole = drama.moles.includes(i), cheer = start + ms * FINALE.cheer;
+      const near = (m: number) => Math.hypot(places[m]!.x - seat.x, places[m]!.z - seat.z);
+      const culprit = drama.moles.reduce((a, b) => (near(b) < near(a) ? b : a));
+      return {
+        mood: { kind: mole === (drama.winner === 'mole') ? 'cheer' : 'slump', start: cheer, ms: ms + 2000 },
+        gaze: mole ? null : { at: new Vector3(places[culprit]!.x, culprit === me ? 6 : 1.95, places[culprit]!.z), until: cheer },
+        unmask: mole ? { start: start + ms * 0.08, pop: start + ms * FINALE.pop } : null,
+      };
+    }
+    const aim = [...aims.values()].at(-1);
+    return { mood: null, gaze: aim ? { at: aim.at, until: Infinity } : null, unmask: null };
+  }), [drama, places, aims, me]);
+
   return <>
     <ambientLight intensity={1} color="#ffe9cf" />
     <directionalLight position={[-5, 14, 3]} intensity={1.8} color="#fff0dc" castShadow shadow-mapSize={[1024, 1024]}
       shadow-camera-left={-9} shadow-camera-right={9} shadow-camera-top={10} shadow-camera-bottom={-10} shadow-bias={-0.0006} shadow-normalBias={0.03} />
-    <Camera region={p.region} close={p.close} n={game.n} />
+    <Camera region={p.region} close={p.close} n={game.n} shot={shot} />
     <Markers cells={p.tappable} markers={p.markers} region={p.region} />
 
     <mesh geometry={tableShape} material={wood} position={[0, -0.55, 0]} receiveShadow />
@@ -272,8 +331,10 @@ function Contents(p: SceneProps) {
       const shown = x.kind === 'goal' && x.revealed;
       return (
         <Tip key={k} goal={goal} motion={motion}>
-          <Card svg={shown ? boardSVG(x, colours) : goalBackSVG(note)} spot={HERE} flip={shown} />
-          <Claims game={game} seats={seats} goal={goal} />
+          <Flip on={shown} slow={p.step?.suspense && p.step.event.type === 'reveal' && p.step.event.goal === goal ? p.step : null}>
+            <Card svg={shown ? boardSVG(x, colours) : goalBackSVG(note)} spot={HERE} />
+            <Claims game={game} seats={seats} goal={goal} />
+          </Flip>
         </Tip>
       );
     })}
@@ -295,7 +356,7 @@ function Contents(p: SceneProps) {
           {/* Broken tools face you, not their owner, so you can read them. */}
           {broken.map((t, j) => <Card key={t} svg={cardSVG({ t: 'break', tools: [t] }, '')} spot={toolSpot(seat, game.broken[i]!, t)} y={0.01 + j * 0.004} scale={PAD_SCALE} />)}
           {i !== me && <Avatar seat={seat} name={seats[i]!.name} colour={colours[i]!} cards={game.handCounts[i]!} active={active} away={seats[i]!.away} back={back} motion={motion?.player === i ? motion : null} aim={aims.get(i) ?? null}
-            order={i} n={game.n} waiting={waiting} focus={focus} pointed={pointed} calm={calm()} />}
+            order={i} n={game.n} waiting={waiting} focus={focus} gaze={cast[i]!.gaze} mood={cast[i]!.mood ?? latest.current?.get(i) ?? null} unmask={cast[i]!.unmask} calm={calm()} />}
         </group>
       );
     })}

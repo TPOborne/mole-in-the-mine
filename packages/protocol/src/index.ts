@@ -60,11 +60,21 @@ export const CLOSE = { noRoom: 4004, elsewhere: 4001, silent: 4000 } as const;
 
 /** How long each event takes to play out on the table, in milliseconds. */
 const DURATION: Partial<Record<GameEvent['type'], number>> = {
-  dig: 1200, use: 1200, map: 1500, rock: 1200, discard: 1200, draw: 500, reveal: 600,
+  dig: 1200, use: 1200, map: 1500, rock: 1200, discard: 1200, draw: 500, reveal: 400,
+  // Unmasking the Mole.
+  roundEnd: 4600,
 };
+/** A goal that a tunnel has just reached turns over slowly. */
+const SUSPENSE_MS = 2400;
 /** How long a player points for, and so the shortest time between two points. */
 export const POINT_MS = 1700;
-export const durationOf = (events: GameEvent[]) => events.reduce((ms, e) => ms + (DURATION[e.type] ?? 0), 0);
+/** The event that everyone holds their breath for, if there is one. */
+export const suspenseOf = (events: GameEvent[]) => (events[0]?.type === 'dig' ? events.find((e) => e.type === 'reveal') : undefined);
+export const durationsOf = (events: GameEvent[]) => {
+  const slow = suspenseOf(events);
+  return events.map((e) => (e === slow ? SUSPENSE_MS : DURATION[e.type] ?? 0));
+};
+export const durationOf = (events: GameEvent[]) => durationsOf(events).reduce((sum, ms) => sum + ms, 0);
 
 /* ---------- checking what clients send ---------- */
 

@@ -1,10 +1,11 @@
 import { memo, useEffect, useMemo, useRef, type RefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { CapsuleGeometry, CylinderGeometry, MeshLambertMaterial, Quaternion, SphereGeometry, Vector3, type Group, type Material, type Mesh } from 'three';
+import { BoxGeometry, CapsuleGeometry, CylinderGeometry, MeshLambertMaterial, SphereGeometry, Vector3, type Group, type Material, type Mesh } from 'three';
 import { mix } from '../cardArt';
 import { cardShape, LABEL, labelTexture } from './assets';
 import { lookAt, RESTLESS_MS, staresAt, type Waiting } from './gaze';
 import type { Seat } from './layout';
+import { LEFT, newAct, RIGHT, sampleMood, type Mood } from './moods';
 import { newPose, sample, samplePoint, type Aim, type Motion } from './moves';
 
 /* A simple miner: rounded body, helmet with a lamp, and two jointed arms holding a fan of
@@ -16,15 +17,17 @@ const dome = new SphereGeometry(0.64, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2);
 const brim = new CylinderGeometry(0.76, 0.78, 0.1, 28);
 const lamp = new CylinderGeometry(0.17, 0.2, 0.16, 18).rotateX(Math.PI / 2);
 const ball = new SphereGeometry(1, 14, 12);
+const tooth = new BoxGeometry(0.1, 0.17, 0.05);
 const pointer = new CapsuleGeometry(0.085, 0.42, 4, 10);
 const limb = new CylinderGeometry(1, 1, 1, 12);
 
 const skin = new MeshLambertMaterial({ color: '#e9bd93' });
 const nose = new MeshLambertMaterial({ color: '#d99a72' });
 const dark = new MeshLambertMaterial({ color: '#2a1d14' });
+const fur = new MeshLambertMaterial({ color: '#5b4338' }), snout = new MeshLambertMaterial({ color: '#8a6a5a' }), pink = new MeshLambertMaterial({ color: '#f08a9b' });
+const whisker = new MeshLambertMaterial({ color: '#d8c7a2' });
 const glow = new MeshLambertMaterial({ color: '#fff4c2', emissive: '#fff4c2', emissiveIntensity: 0.8 });
 
-type V3 = [number, number, number];
 const UPPER = 0.85, FORE = 0.85;
 
 /**
@@ -75,27 +78,11 @@ export function MovingArm({ parts, sleeve, size = 1 }: { parts: Parts; sleeve: M
   </>;
 }
 
-function Bone({ from, to, width, material }: { from: Vector3; to: Vector3; width: number; material: MeshLambertMaterial }) {
-  const way = to.clone().sub(from), length = way.length();
-  const turn = new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), way.normalize());
-  return <mesh geometry={limb} material={material} position={from.clone().add(to).multiplyScalar(0.5)} quaternion={turn} scale={[width, length, width]} castShadow />;
-}
-
-function Arm({ side, hand, sleeve }: { side: 1 | -1; hand: V3; sleeve: MeshLambertMaterial }) {
-  const s = new Vector3(side * 0.72, 1.12, 0.1), h = new Vector3(...hand), e = elbow(s, h, side);
-  return <>
-    <Bone from={s} to={e} width={0.2} material={sleeve} />
-    <mesh geometry={ball} material={sleeve} position={e} scale={0.2} />
-    <Bone from={e} to={h} width={0.17} material={sleeve} />
-    <mesh geometry={ball} material={skin} position={h} scale={0.22} castShadow />
-  </>;
-}
-
 /** Other players' cards are only ever a count, so every one of them shows its back. */
-function Fan({ count, back }: { count: number; back: Material[] }) {
+function Fan({ count, back, group }: { count: number; back: Material[]; group: RefObject<Group | null> }) {
   const spread = Math.min(0.2, 0.9 / Math.max(1, count - 1));
   return (
-    <group position={[0, 0.98, 1.06]} rotation={[-0.32, 0, 0]}>
+    <group ref={group} position={[0, 0.98, 1.06]} rotation={[-0.32, 0, 0]}>
       {Array.from({ length: count }, (_, i) => {
         const a = (i - (count - 1) / 2) * spread;
         return (
@@ -112,14 +99,19 @@ type Props = { seat: Seat; name: string; colour: string; cards: number; active: 
   /** This player's number, and how many are at the table. */
   order: number; n: number;
   waiting: Waiting | null;
-  /** The card on the move, which everyone follows with their eyes, or whoever is being pointed at. */
-  focus: RefObject<Vector3 | null>; pointed: Vector3 | null;
+  /** The card on the move, which everyone follows with their eyes, or else something worth a look for a while. */
+  focus: RefObject<Vector3 | null>; gaze: Gaze | null;
+  mood: Mood | null;
+  /** Set once the round is over, if this is a Mole: when to turn round, and when the helmet pops off. */
+  unmask: { start: number; pop: number } | null;
   /** Leave out the idle fidgeting. Staring stays: it shows who is holding things up. */
   calm: boolean;
 };
-const SHOULDER = new Vector3(0.72, 1.12, 0.1), RESTING = new Vector3(0.3, 0.82, 0.98);
+export type Gaze = { at: Vector3; until: number };
+const SHOULDER = new Vector3(0.72, 1.12, 0.1), SHOULDER_L = new Vector3(-0.72, 1.12, 0.1), RESTING = RIGHT;
+const ramp = (k: number) => { const c = Math.min(1, Math.max(0, k)); return c * c * (3 - 2 * c); };
 
-export const Avatar = memo(function Avatar({ seat, name, colour, cards, active, away, back, motion, aim, order, n, waiting, focus, pointed, calm }: Props) {
+export const Avatar = memo(function Avatar({ seat, name, colour, cards, active, away, back, motion, aim, order, n, waiting, focus, gaze, mood, unmask, calm }: Props) {
   const label = useMemo(() => labelTexture(name, colour, active), [name, colour, active]);
   useEffect(() => () => label.dispose(), [label]);
   const [coat, sleeve] = useMemo(() => {
@@ -130,11 +122,13 @@ export const Avatar = memo(function Avatar({ seat, name, colour, cards, active, 
 
   // At rest, turn the face up to 50° from the middle of the table towards the viewer.
   const toViewer = Math.atan2(Math.sin(-seat.facing), Math.cos(-seat.facing));
+  const toMe = -toViewer;
   const look = Math.abs(toViewer) > 2.2 ? 0 : Math.max(-0.87, Math.min(0.87, toViewer));
 
-  const body = useRef<Group>(null), arm = useMemo(noArm, []), pose = useMemo(newPose, []), moving = useRef(false);
+  const body = useRef<Group>(null), arm = useMemo(noArm, []), left = useMemo(noArm, []), fan = useRef<Group>(null), act = useMemo(newAct, []), pose = useMemo(newPose, []), moving = useRef(false);
   const home = useMemo(() => RESTING.clone().applyAxisAngle(UP, seat.facing).add(new Vector3(seat.x, 0, seat.z)), [seat]);
-  useEffect(() => poseArm(arm, SHOULDER, RESTING, 1), [arm]);
+  useEffect(() => { poseArm(arm, SHOULDER, RESTING, 1); poseArm(left, SHOULDER_L, LEFT, -1); }, [arm, left]);
+  const face = useRef<Mesh>(null), helmet = useRef<Group>(null), mole = useRef<Group>(null);
 
   // Heads turn, blink and fidget in short bursts, so that nothing is drawn in between.
   const headRef = useRef<Group>(null), eyes = useRef<(Mesh | null)[]>([]), invalidate = useThree((s) => s.invalidate);
@@ -163,9 +157,10 @@ export const Avatar = memo(function Avatar({ seat, name, colour, cards, active, 
   useFrame((_, dt) => {
     const h = headRef.current, b = body.current;
     if (!h || !b) return;
-    const now = performance.now(), i = idle.current, watched = focus.current ?? pointed;
+    const now = performance.now(), i = idle.current, watched = focus.current ?? (gaze && now < gaze.until ? gaze.at : null);
     let yaw = look + i.yaw, pitch = -0.42 + i.pitch, tilt = i.tilt;
-    if (away) [yaw, pitch, tilt] = [0, 0.5, 0];
+    if (unmask && now >= unmask.start) [yaw, pitch, tilt] = [0, -0.7, 0];
+    else if (away) [yaw, pitch, tilt] = [0, 0.5, 0];
     else if (watched) ({ yaw, pitch } = lookAt(seat, watched)), tilt = 0;
     else if (waiting && now >= stareFrom) {
       ({ yaw, pitch } = lookAt(seat, waiting.at));
@@ -180,34 +175,55 @@ export const Avatar = memo(function Avatar({ seat, name, colour, cards, active, 
       still = false;
       return from + (to - from) * t;
     };
-    h.rotation.set(glide(h.rotation.x, pitch), glide(h.rotation.y, yaw), glide(h.rotation.z, tilt));
+    h.rotation.set(glide(h.rotation.x, pitch + act.nod), glide(h.rotation.y, yaw), glide(h.rotation.z, tilt));
     b.rotation.z = glide(b.rotation.z, motion || aim ? 0 : i.sway);
-    const shut = now - i.blink < 130;
+    const shut = act.shut || now - i.blink < 130;
     for (const eye of eyes.current) if (eye) eye.scale.y = shut ? 0.015 : 0.1;
     if (!still || shut) invalidate();
   });
   useFrame(({ invalidate }) => {
     const b = body.current;
     if (!b) return;
+    const now = performance.now(), pointing = motion ? null : aim, busy = !!motion || !!pointing;
+    sampleMood(busy ? null : mood, now, act);
+    if ((mood && now < mood.start + mood.ms) || unmask) invalidate();
+    if (unmask) {
+      // A Mole turns to face you, and off comes the helmet.
+      const t = (now - unmask.pop) / 1000, out = t > 0;
+      b.rotation.y = seat.facing - toMe * ramp((now - unmask.start) / 700);
+      if (helmet.current) {
+        helmet.current.position.set(0, 0.2 + (out ? 5 * t - 5 * t * t : 0), -0.1 - (out ? 1.8 * t : 0));
+        helmet.current.rotation.x = -0.3 - (out ? 5 * t : 0);
+        helmet.current.visible = t < 1.4;
+      }
+      if (mole.current) {
+        mole.current.visible = out;
+        mole.current.scale.setScalar(out ? 1 + 0.35 * Math.exp(-6 * t) * Math.cos(t * 16) : 1);
+      }
+      if (face.current) face.current.material = out ? fur : skin;
+    }
     // At rest there is nothing to do until the next move.
-    const pointing = motion ? null : aim;
-    if (!motion && !pointing) {
-      if (!moving.current) return;
-      moving.current = false;
-      pose.lean = 0;
-      pose.hand.copy(RESTING);
+    if (!busy) {
+      if (!moving.current && !act.on && !unmask) return;
+      moving.current = act.on > 0;
+      pose.lean = act.lean;
     } else {
       moving.current = true;
-      if (motion) sample(motion, performance.now(), pose);
+      if (motion) sample(motion, now, pose);
       else if (pointing) {
-        samplePoint(pointing, home, performance.now(), pose);
+        samplePoint(pointing, home, now, pose);
         invalidate();
       }
     }
     b.rotation.x = pose.lean * 0.3;
-    b.position.set(Math.sin(seat.facing) * pose.lean * 0.5, 0, Math.cos(seat.facing) * pose.lean * 0.5);
+    b.position.set(Math.sin(seat.facing) * pose.lean * 0.5, act.bounce, Math.cos(seat.facing) * pose.lean * 0.5);
     b.updateWorldMatrix(true, false);
-    poseArm(arm, SHOULDER, moving.current ? b.worldToLocal(pose.hand) : RESTING, 1, pointing ? b.worldToLocal(pointing.at.clone()) : undefined);
+    poseArm(arm, SHOULDER, busy ? b.worldToLocal(pose.hand) : act.right, 1, pointing ? b.worldToLocal(pointing.at.clone()) : undefined);
+    poseArm(left, SHOULDER_L, act.left, -1);
+    // Cards are laid down when both hands are needed.
+    const down = Math.max(act.fan, unmask ? ramp((now - unmask.start) / 500) : 0);
+    fan.current?.position.set(0, 0.98 - down * 0.72, 1.06 + down * 0.3);
+    if (fan.current) fan.current.rotation.x = -0.32 - down * 1.15;
   });
 
   return (
@@ -218,20 +234,31 @@ export const Avatar = memo(function Avatar({ seat, name, colour, cards, active, 
         {/* The table is seen from above, so heads look up, and partly towards the viewer. */}
         <group position={[0, 1.95, 0.02]}>
           <group ref={headRef} rotation-order="YXZ">
-            <mesh geometry={head} material={skin} castShadow />
+            <mesh ref={face} geometry={head} material={skin} castShadow />
             <mesh ref={(m) => { eyes.current[0] = m; }} geometry={ball} material={dark} position={[-0.21, 0.04, 0.55]} scale={[0.075, 0.1, 0.05]} />
             <mesh ref={(m) => { eyes.current[1] = m; }} geometry={ball} material={dark} position={[0.21, 0.04, 0.55]} scale={[0.075, 0.1, 0.05]} />
             <mesh geometry={ball} material={nose} position={[0, -0.1, 0.62]} scale={0.1} />
-            <group position={[0, 0.2, -0.1]} rotation={[-0.3, 0, 0]}>
+            {unmask && (
+              <group ref={mole} visible={false}>
+                {[-1, 1].map((side) => <group key={side}>
+                  <mesh geometry={ball} material={fur} position={[side * 0.5, 0.36, -0.05]} scale={[0.13, 0.13, 0.08]} castShadow />
+                  {[-1, 0, 1].map((k) => <mesh key={k} geometry={limb} material={whisker} position={[side * 0.42, -0.16 + k * 0.07, 0.72]} rotation={[0, side * 0.35, Math.PI / 2 + side * k * 0.22]} scale={[0.013, 0.5, 0.013]} />)}
+                </group>)}
+                <mesh geometry={ball} material={snout} position={[0, -0.12, 0.74]} scale={[0.22, 0.17, 0.44]} castShadow />
+                <mesh geometry={ball} material={pink} position={[0, -0.08, 1.17]} scale={[0.15, 0.12, 0.11]} />
+                {[-1, 1].map((side) => <mesh key={side} geometry={tooth} material={glow} position={[side * 0.055, -0.33, 0.93]} />)}
+              </group>
+            )}
+            <group ref={helmet} position={[0, 0.2, -0.1]} rotation={[-0.3, 0, 0]}>
               <mesh geometry={dome} material={coat} castShadow />
               <mesh geometry={brim} material={sleeve} />
               <mesh geometry={lamp} material={away ? dark : glow} position={[0, 0.3, 0.62]} />
             </group>
           </group>
         </group>
-        <Arm side={-1} hand={[-0.3, 0.82, 0.98]} sleeve={sleeve} />
+        <MovingArm parts={left} sleeve={sleeve} />
         <MovingArm parts={arm} sleeve={sleeve} />
-        <Fan count={cards} back={back} />
+        <Fan count={cards} back={back} group={fan} />
       </group>
       <sprite position={[0, 3.32, 0]} scale={[LABEL.w, LABEL.h, 1]} renderOrder={5}>
         <spriteMaterial map={label} depthTest={false} transparent opacity={away ? 0.6 : 1} toneMapped={false} />

@@ -1,13 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { GOALS, key, type GameEvent, type PlayerView } from '@mole/engine';
-import { durationOf } from '@mole/protocol';
+import { durationsOf, suspenseOf } from '@mole/protocol';
 import type { RoomState } from './useRoom';
 
 /* The server sends the finished result of a move together with what happened. Playback holds the
    table back, so that it only changes as each card is picked up and put down. */
 
 /** One event being acted out. */
-export type Step = { event: GameEvent; start: number; ms: number };
+export type Step = { event: GameEvent; start: number; ms: number; /** A goal turning over slowly. */ suspense: boolean };
+/** When a slowly turning goal is edge-on, and changes to its face. */
+export const TURNED = 0.8;
+/** The unmasking, as shares of its time: the camera moves in on the Mole, the helmet pops off, and then everyone celebrates or sulks. */
+export const FINALE = { zoom: 0.2, pop: 0.32, cheer: 0.64 } as const;
 
 /** When a card leaves where it was, and when it arrives, as a share of the step. */
 export const GRAB: Partial<Record<GameEvent['type'], number>> = { dig: 0.2, use: 0.2, map: 0.18, rock: 0.18, discard: 0.2, draw: 0.38 };
@@ -74,7 +78,7 @@ export function usePlayback(state: RoomState, game: PlayerView, onLand: (e: Game
       return;
     }
     busy?.timers.forEach((t) => window.clearTimeout(t));
-    const total = durationOf(events), from = busy ? busy.final : settled.current;
+    const times = durationsOf(events), slow = suspenseOf(events), total = times.reduce((sum, ms) => sum + ms, 0), from = busy ? busy.final : settled.current;
     if (!total || !room.lockMs || still()) {
       running.current = null;
       settled.current = game;
@@ -92,16 +96,16 @@ export function usePlayback(state: RoomState, game: PlayerView, onLand: (e: Game
     const show = (next: PlayerView) => setTable((view = next));
     setTable(view);
     setLanded([]);
-    for (const event of events) {
-      const ms = durationOf([event]) * pace;
+    for (const [i, event] of events.entries()) {
+      const ms = times[i]! * pace, suspense = event === slow;
       if (ms) {
         const start = now + at;
-        const begin = () => setStep({ event, start, ms });
+        const begin = () => setStep({ event, start, ms, suspense });
         if (at) later(at, begin);
         else begin();
         later(at + ms * (GRAB[event.type] ?? 0), () => show(grab(view, event, run.final)));
       }
-      later(at + ms * (LAND[event.type] ?? 0), () => {
+      later(at + ms * (suspense ? TURNED : LAND[event.type] ?? 0), () => {
         show(land(view, event, run.final));
         setLanded((l) => [...l, event]);
         tell.current(event);
