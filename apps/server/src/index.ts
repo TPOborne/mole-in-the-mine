@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { RuleError, type GameEvent, type Rng } from '@mole/engine';
-import { BEAT, CLOSE, CODE_CHARS, CODE_LENGTH, isCode, parseClientMsg, PING, PONG, type ServerMsg } from '@mole/protocol';
-import { AWAY_LIMIT, handle, newRoom, stateFor, syncPresence, type Room } from './room';
+import { BEAT, CLOSE, CODE_CHARS, CODE_LENGTH, isCode, parseClientMsg, PING, POINT_MS, PONG, type ServerMsg } from '@mole/protocol';
+import { AWAY_LIMIT, handle, newRoom, pointFrom, stateFor, syncPresence, type Room } from './room';
 
 type Bindings = { ROOMS: DurableObjectNamespace<RoomObject>; PACE?: string };
 /** `waiting` means the last heartbeat has not been answered yet. */
@@ -19,6 +19,8 @@ const MAX_SOCKETS = 40;
 export class RoomObject extends DurableObject<Bindings> {
   private room: Room | null = null;
   private nextBeat = 0;
+  /** When each seat last pointed, so that nobody can flood the table. */
+  private pointed = new Map<number, number>();
 
   constructor(ctx: DurableObjectState, env: Bindings) {
     super(ctx, env);
@@ -60,6 +62,13 @@ export class RoomObject extends DurableObject<Bindings> {
     const msg = parseClientMsg(text);
     if (!msg) return this.send(ws, { type: 'error', message: 'That didn’t work. Try again.' });
     const now = Date.now();
+    if (msg.type === 'point') {
+      const from = pointFrom(room, token, msg.at);
+      if (from < 0 || now - (this.pointed.get(from) ?? 0) < POINT_MS) return;
+      this.pointed.set(from, now);
+      for (const other of this.sockets()) if (this.get(other).token) this.send(other, { type: 'point', from, at: msg.at });
+      return;
+    }
     let events: GameEvent[] = [];
     try {
       if (msg.type === 'hello') {

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { COLOURS, durationOf, parseClientMsg, type ClientMsg } from '@mole/protocol';
-import { AWAY_LIMIT, handle, hostSeat, newRoom, skipAt, stateFor, syncPresence, type Room } from '../src/room';
+import { AWAY_LIMIT, handle, hostSeat, newRoom, pointFrom, skipAt, stateFor, syncPresence, type Room } from '../src/room';
 
 let clock = 1_000_000, tokens = 0;
 const env = () => ({ now: clock, rng: Math.random, newToken: () => `secret-${tokens++}` });
-type Msg = Exclude<ClientMsg, { type: 'hello' }>;
+type Msg = Exclude<ClientMsg, { type: 'hello' | 'point' }>;
 const send = (room: Room, seat: number, msg: Msg) => handle(room, room.seats[seat]?.token ?? null, msg, env());
 const join = (room: Room, name: string, colour: string = COLOURS[room.seats.length]!) =>
   handle(room, null, { type: 'join', profile: { name, colour } }, env()).token!;
@@ -75,6 +75,12 @@ describe('playing', () => {
     expect(() => send(room, 2, { type: 'skip' })).toThrow(/host/);
     send(room, 0, { type: 'skip' });
     expect(room.game!.cur).toBe(2);
+  });
+
+  it('lets seated players point at each other, but not at themselves or before the game', () => {
+    const room = playing(), tom = room.seats[0]!.token;
+    expect([pointFrom(room, tom, 2), pointFrom(room, tom, 0), pointFrom(room, tom, 9), pointFrom(room, null, 1)]).toEqual([0, -1, -1, -1]);
+    expect(pointFrom(lobby('Tom', 'Bea'), null, 1)).toBe(-1);
   });
 
   it('lets the next player stand in for an absent host', () => {

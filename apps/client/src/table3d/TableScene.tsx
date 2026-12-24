@@ -8,8 +8,9 @@ import {
   boardShape, boardTexture, cardMaterials, cardShape, feltShape, ghostMaterials, markShape, outlineTexture, padShape, tableShape, tokenRing, tokenShape,
 } from './assets';
 import type { Step } from '../playback';
+import type { Point } from '../useRoom';
 import { Avatar, MovingArm, noArm, poseArm } from './Avatar';
-import { choreograph, newPose, PAD_SCALE, pileCount, pileHeight, sample, tipped, toolSpot, type Motion } from './moves';
+import { aimAt, choreograph, newPose, PAD_SCALE, pileCount, pileHeight, sample, samplePoint, tipped, toolSpot, type Aim, type Motion } from './moves';
 import { BOARD_POINTS, CARD, cellSpot, FOV, framePose, LEAN_IN, nearestCell, pileSpots, seatAt, SIT_BACK, tablePoints, type Pose, type Region, type Spot } from './layout';
 
 export type SceneProps = {
@@ -24,6 +25,7 @@ export type SceneProps = {
   danger: boolean;
   /** The move being acted out, if any. */
   step: Step | null;
+  points: Point[];
   /** A tap on the board, matched to the closest of `tappable`. */
   tappable: Cell[];
   onCell: (cell: Cell) => void;
@@ -144,13 +146,17 @@ function Flying({ motion }: { motion: Motion }) {
 }
 
 /** Your own arm, reaching in from the bottom of the screen. */
-const MY_SHOULDER = new Vector3(1.5, 1.4, 12);
-function MyArm({ motion, colour }: { motion: Motion | null; colour: string }) {
+const MY_SHOULDER = new Vector3(1.5, 1.4, 12), MY_HAND = new Vector3(0.7, 1.2, 9.6);
+function MyArm({ motion, aim, colour }: { motion: Motion | null; aim: Aim | null; colour: string }) {
   const group = useRef<Group>(null), arm = useMemo(noArm, []), pose = useMemo(newPose, []);
   const sleeve = useMemo(() => lambert(mix(colour, '#1c1713', 0.8)), [colour]);
-  useFrame(() => {
+  useFrame(({ invalidate }) => {
     if (!group.current) return;
-    group.current.visible = !!motion;
+    group.current.visible = !!motion || !!aim;
+    if (!motion && aim) {
+      poseArm(arm, MY_SHOULDER, samplePoint(aim, MY_HAND, performance.now(), pose).hand, 1, aim.at);
+      invalidate();
+    }
     if (motion) poseArm(arm, MY_SHOULDER, sample(motion, performance.now(), pose).hand, 1);
   });
   return <group ref={group} visible={false}><MovingArm parts={arm} sleeve={sleeve} size={1.35} /></group>;
@@ -224,6 +230,7 @@ function Contents(p: SceneProps) {
   const piles = useMemo(() => pileSpots(game.n), [game.n]);
   const back = cardMaterials(cardBackSVG());
   const pads = useMemo(() => colours.map((c) => new MeshLambertMaterial({ color: c, transparent: true, emissive: c })), [colours]);
+  const aims = useMemo(() => new Map((calm() ? [] : p.points).map((q) => [q.from, aimAt(q.at, me, game.n, q.start)])), [p.points, me, game.n]);
   const playing = game.phase === 'turn';
   // Planned once, from the table as it stands when the move begins.
   const motion = useMemo(
@@ -262,7 +269,7 @@ function Contents(p: SceneProps) {
     <Targets targets={p.targets} ghost={p.ghost} danger={p.danger} colour={colours[me]!} />
     {motion && <Flying motion={motion} />}
     {motion?.crash && <Crash motion={motion} at={motion.crash} />}
-    <MyArm motion={motion?.player === me ? motion : null} colour={colours[me]!} />
+    <MyArm motion={motion?.player === me ? motion : null} aim={aims.get(me) ?? null} colour={colours[me]!} />
 
     <Pile count={game.deckCount} spot={piles.deck} back={back} />
     <Pile count={pileCount(game.discards, game.broken)} spot={piles.discard} back={back} />
@@ -276,7 +283,7 @@ function Contents(p: SceneProps) {
           <mesh geometry={padShape} material={pad} position={[seat.tools.x, -0.02, seat.tools.z]} rotation={[0, seat.facing + Math.PI, 0]} receiveShadow />
           {/* Broken tools face you, not their owner, so you can read them. */}
           {broken.map((t, j) => <Card key={t} svg={cardSVG({ t: 'break', tools: [t] }, '')} spot={toolSpot(seat, game.broken[i]!, t)} y={0.01 + j * 0.004} scale={PAD_SCALE} />)}
-          {i !== me && <Avatar seat={seat} name={seats[i]!.name} colour={colours[i]!} cards={game.handCounts[i]!} active={active} away={seats[i]!.away} back={back} motion={motion?.player === i ? motion : null} />}
+          {i !== me && <Avatar seat={seat} name={seats[i]!.name} colour={colours[i]!} cards={game.handCounts[i]!} active={active} away={seats[i]!.away} back={back} motion={motion?.player === i ? motion : null} aim={aims.get(i) ?? null} />}
         </group>
       );
     })}

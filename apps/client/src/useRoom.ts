@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Action } from '@mole/engine';
-import { BEAT, CLOSE, PING, PONG, type ClientMsg, type ServerMsg } from '@mole/protocol';
+import { BEAT, CLOSE, PING, POINT_MS, PONG, type ClientMsg, type ServerMsg } from '@mole/protocol';
 
 export type RoomState = Extract<ServerMsg, { type: 'state' }>;
 /** `lost`: dropped and retrying. `missing`: no such game. `elsewhere`: this seat was opened in another tab. */
 export type Link = 'connecting' | 'open' | 'lost' | 'missing' | 'elsewhere';
+
+/** Someone pointing at someone, for as long as it lasts. */
+export type Point = { from: number; at: number; start: number };
 
 const tokenKey = (code: string) => `mole-seat-${code}`;
 
@@ -14,6 +17,7 @@ export function useRoom(code: string) {
   const [link, setLink] = useState<Link>('connecting');
   const [error, setError] = useState<{ text: string } | null>(null);
   const [locked, setLocked] = useState(false);
+  const [points, setPoints] = useState<Point[]>([]);
   const socket = useRef<WebSocket | null>(null);
   const live = useRef({ lockedUntil: 0, inFlight: false, queued: null as Action | null });
 
@@ -53,6 +57,12 @@ export function useRoom(code: string) {
         if (data === PONG) return;
         const msg = JSON.parse(data) as ServerMsg;
         if (msg.type === 'token') return localStorage.setItem(tokenKey(code), msg.token);
+        if (msg.type === 'point') {
+          const point = { from: msg.from, at: msg.at, start: performance.now() };
+          setPoints((all) => [...all.filter((p) => p.from !== point.from), point]);
+          window.setTimeout(() => setPoints((all) => all.filter((p) => p !== point)), POINT_MS);
+          return;
+        }
         l.inFlight = false;
         if (msg.type === 'error') return setError({ text: msg.message });
         tries = 0;
@@ -112,6 +122,6 @@ export function useRoom(code: string) {
     };
   }, [code, act]);
 
-  return { state, link, error, clearError: () => setError(null), locked, send, act };
+  return { state, link, error, clearError: () => setError(null), locked, points, send, act };
 }
 export type RoomApi = ReturnType<typeof useRoom>;

@@ -6,6 +6,7 @@ import { cardSVG, goalSVG } from './cardArt';
 import { ICON } from './icons';
 import { Avatar, buzz, ClaimDot, describe, Icon, MODES, Portrait, ROLE_TEXT, RulesSheet, Sheet, Svg, TOOL_NAME } from './ui';
 import { has3D } from './device';
+import { isMuted, play, setMuted, soundFor } from './sound';
 import { usePlayback } from './playback';
 import type { Region } from './table3d/layout';
 import type { RoomApi, RoomState } from './useRoom';
@@ -111,6 +112,8 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
 
   // `game` is the true state, which decides what you may do. `table` is what has visibly happened so far.
   const { table, step, landed } = usePlayback(state, game, (e) => {
+    const sound = soundFor(e, me);
+    if (sound) play(sound);
     if (e.type === 'dig' || e.type === 'rock' || e.type === 'use' || e.type === 'claim') buzz(12);
     if (e.type === 'reveal') buzz([20, 40, 20]);
     if (e.type === 'map' && e.p === me) setSheet({ type: 'peek', goal: e.goal });
@@ -123,6 +126,14 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
   const over = game.phase !== 'turn', myTurn = table.cur === me && game.cur === me, canPlay = myTurn && !over && !game.acted;
   const card = game.hand.find((c) => c.id === sel) ?? null;
   const jammed = anyBroken(game.broken[me]!);
+
+  // Being pointed at should be noticed, whichever way the camera is looking.
+  const { points } = api, lastPoint = points.at(-1);
+  useEffect(() => {
+    if (!lastPoint) return;
+    play('point');
+    if (lastPoint.at === me) buzz([12, 60, 12]);
+  }, [lastPoint, me]);
 
   // A card you have just played, or taken back, is no longer selected.
   useEffect(() => {
@@ -212,7 +223,12 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
       {seats.map((s, p) => (
         <button key={p} data-p={p} className={`pt${p === table.cur ? ' cur' : ''}${players.has(p) ? ' tg' : ''}${s.away ? ' away' : ''}`}
           style={{ '--pc': s.colour, '--rc': card?.t === 'break' ? 'var(--red)' : 'var(--green)' }}
-          onClick={() => card && players.has(p) && api.act({ type: 'use', card: card.id, target: p })}>
+          onClick={() => {
+            if (card && players.has(p)) api.act({ type: 'use', card: card.id, target: p });
+            // With a Break or Fix in hand, a stray tap should not turn into an accusation.
+            else if (p !== me && !(canPlay && (card?.t === 'break' || card?.t === 'fix'))) api.send({ type: 'point', at: p });
+          }}>
+          {points.filter((q) => q.at === p).map((q) => <i key={q.start} className="aimed" style={{ '--by': seats[q.from]!.colour }} />)}
           <Avatar seat={s} />
           <span className="n">{p === me ? 'You' : s.name}</span>
           <span className="pips" hidden={game.mode === 'calm'}>
@@ -230,7 +246,7 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
         {region && (
           <Fallback onFail={() => setSolid(false)}><Suspense>
             <TableScene game={table} seats={seats} region={region} close={close} targets={targetCells} ghost={ghost} danger={card?.t === 'rock'}
-              step={step} tappable={tappable} onCell={tapped} markers={markers} />
+              step={step} points={points} tappable={tappable} onCell={tapped} markers={markers} />
           </Suspense></Fallback>
         )}
         <div className="spots">
@@ -347,11 +363,13 @@ export function SkipButton({ ms, label, api }: { ms: number; label: string; api:
 
 function Menu({ room, game, api, onRules, onClose }: { room: RoomView; game: PlayerView; api: RoomApi; onRules: () => void; onClose: () => void }) {
   const [armed, setArmed] = useState(false);
+  const [quiet, setQuiet] = useState(isMuted);
   return (
     <Sheet onClose={onClose}>
       <h2>Game {room.code}</h2>
       <p>Mode: {MODES.find(([k]) => k === game.mode)![1]}</p>
       <button className="lrow" onClick={onRules}><Icon name="book" />How to play</button>
+      <button className="lrow" aria-pressed={!quiet} onClick={() => { setMuted(!quiet); setQuiet(!quiet); }}><Icon name={quiet ? 'mute' : 'sound'} />{quiet ? 'Sound is off' : 'Sound is on'}</button>
       {room.host === game.me && (
         <button className={`lrow red${armed ? ' arm' : ''}`} onClick={() => (armed ? api.send({ type: 'lobby' }) : setArmed(true))}>
           <Icon name="door" />{armed ? 'Tap again to end it for everyone' : 'End game'}

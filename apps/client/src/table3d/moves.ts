@@ -1,6 +1,7 @@
 import { Euler, Quaternion, Vector3 } from 'three';
 import { GOALS, TOOLS, type Tool, type ToolState } from '@mole/engine';
 import { cardBackSVG, cardSVG, tunnelSVG } from '../cardArt';
+import { POINT_MS } from '@mole/protocol';
 import { GRAB, type Step } from '../playback';
 import { cellSpot, pileSpots, seatAt, type Seat, type Spot } from './layout';
 
@@ -140,6 +141,24 @@ export function sample(m: Motion, now: number, out: Pose3): Pose3 {
   // Lean in as the hand gets further from home.
   out.lean = clamp((out.hand.distanceTo(m.rest) - 0.8) / 5);
   along(m, t, out);
+  return out;
+}
+/** Somebody's arm pointing: who, from when, and at what spot. */
+export type Aim = { start: number; at: Vector3 };
+export function aimAt(target: number, me: number, n: number, start: number): Aim {
+  const s = seatAt(target, me, n);
+  // You have no avatar on your own screen, so others point out at you, towards the bottom of it.
+  return { start, at: target === me ? new Vector3(0, 1.5, 6.4) : new Vector3(s.x, 1.75, s.z) };
+}
+/** Reach most of the way across, jab a few times, and come back. */
+export function samplePoint(aim: Aim, rest: Vector3, now: number, out: Pose3): Pose3 {
+  const t = clamp((now - aim.start) / POINT_MS), k = Math.min(ease(clamp(t / 0.2)), ease(clamp((1 - t) / 0.2)));
+  const way = aim.at.clone().sub(rest), far = way.length();
+  way.divideScalar(far || 1);
+  const reach = Math.max(0.7, far - 1.7) + 0.28 * Math.sin(clamp((t - 0.2) / 0.6) * Math.PI * 6);
+  out.hand.copy(rest).addScaledVector(way, reach * k);
+  out.hand.y += Math.sin(k * Math.PI * 0.5) * 0.5;
+  out.lean = k * clamp(far / 8);
   return out;
 }
 /** How far the peeked goal is tipped up, 0 to 1. */

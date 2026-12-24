@@ -4,7 +4,7 @@ import { CapsuleGeometry, CylinderGeometry, MeshLambertMaterial, Quaternion, Sph
 import { mix } from '../cardArt';
 import { cardShape, LABEL, labelTexture } from './assets';
 import type { Seat } from './layout';
-import { newPose, sample, type Motion } from './moves';
+import { newPose, sample, samplePoint, type Aim, type Motion } from './moves';
 
 /* A simple miner: rounded body, helmet with a lamp, and two jointed arms holding a fan of
    cards. The body is always the same, so nothing about it can hint at a player's role. */
@@ -15,6 +15,7 @@ const dome = new SphereGeometry(0.64, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2);
 const brim = new CylinderGeometry(0.76, 0.78, 0.1, 28);
 const lamp = new CylinderGeometry(0.17, 0.2, 0.16, 18).rotateX(Math.PI / 2);
 const ball = new SphereGeometry(1, 14, 12);
+const pointer = new CapsuleGeometry(0.085, 0.42, 4, 10);
 const limb = new CylinderGeometry(1, 1, 1, 12);
 
 const skin = new MeshLambertMaterial({ color: '#e9bd93' });
@@ -37,7 +38,7 @@ export function elbow(shoulder: Vector3, hand: Vector3, side: number): Vector3 {
   return shoulder.clone().addScaledVector(axis, length / 2).addScaledVector(bend, Math.sqrt(Math.max(0, bone ** 2 - (length / 2) ** 2)));
 }
 
-type Parts = { upper: Mesh | null; joint: Mesh | null; fore: Mesh | null; palm: Mesh | null };
+type Parts = { upper: Mesh | null; joint: Mesh | null; fore: Mesh | null; palm: Mesh | null; finger: Mesh | null };
 const UP = new Vector3(0, 1, 0);
 function stretch(bone: Mesh | null, from: Vector3, to: Vector3) {
   if (!bone) return;
@@ -46,14 +47,21 @@ function stretch(bone: Mesh | null, from: Vector3, to: Vector3) {
   bone.quaternion.setFromUnitVectors(UP, way.divideScalar(length || 1));
   bone.scale.y = length;
 }
-export function poseArm(arm: Parts, shoulder: Vector3, hand: Vector3, side: number) {
+/** `at` is what the hand points to, if it is pointing. */
+export function poseArm(arm: Parts, shoulder: Vector3, hand: Vector3, side: number, at?: Vector3) {
   const e = elbow(shoulder, hand, side);
   stretch(arm.upper, shoulder, e);
   stretch(arm.fore, e, hand);
   arm.joint?.position.copy(e);
   arm.palm?.position.copy(hand);
+  if (!arm.finger) return;
+  arm.finger.visible = !!at;
+  if (!at) return;
+  const way = at.clone().sub(hand).normalize();
+  arm.finger.position.copy(hand).addScaledVector(way, 0.4);
+  arm.finger.quaternion.setFromUnitVectors(UP, way);
 }
-export const noArm = (): Parts => ({ upper: null, joint: null, fore: null, palm: null });
+export const noArm = (): Parts => ({ upper: null, joint: null, fore: null, palm: null, finger: null });
 
 /** An arm whose position is set frame by frame with `poseArm`. */
 export function MovingArm({ parts, sleeve, size = 1 }: { parts: Parts; sleeve: Material; size?: number }) {
@@ -62,6 +70,7 @@ export function MovingArm({ parts, sleeve, size = 1 }: { parts: Parts; sleeve: M
     <mesh ref={(m) => { parts.joint = m; }} geometry={ball} material={sleeve} scale={0.2 * size} />
     <mesh ref={(m) => { parts.fore = m; }} geometry={limb} material={sleeve} scale={[0.17 * size, 1, 0.17 * size]} castShadow />
     <mesh ref={(m) => { parts.palm = m; }} geometry={ball} material={skin} scale={0.22 * size} castShadow />
+    <mesh ref={(m) => { parts.finger = m; }} geometry={pointer} material={skin} scale={size} visible={false} castShadow />
   </>;
 }
 
@@ -98,10 +107,10 @@ function Fan({ count, back }: { count: number; back: Material[] }) {
   );
 }
 
-type Props = { seat: Seat; name: string; colour: string; cards: number; active: boolean; away: boolean; back: Material[]; motion: Motion | null };
+type Props = { seat: Seat; name: string; colour: string; cards: number; active: boolean; away: boolean; back: Material[]; motion: Motion | null; aim: Aim | null };
 const SHOULDER = new Vector3(0.72, 1.12, 0.1), RESTING = new Vector3(0.3, 0.82, 0.98);
 
-export const Avatar = memo(function Avatar({ seat, name, colour, cards, active, away, back, motion }: Props) {
+export const Avatar = memo(function Avatar({ seat, name, colour, cards, active, away, back, motion, aim }: Props) {
   const label = useMemo(() => labelTexture(name, colour, active), [name, colour, active]);
   useEffect(() => () => label.dispose(), [label]);
   const [coat, sleeve] = useMemo(() => {
@@ -115,24 +124,30 @@ export const Avatar = memo(function Avatar({ seat, name, colour, cards, active, 
   const look = Math.abs(toViewer) > 2.2 ? 0 : Math.max(-0.87, Math.min(0.87, toViewer));
 
   const body = useRef<Group>(null), arm = useMemo(noArm, []), pose = useMemo(newPose, []), moving = useRef(false);
+  const home = useMemo(() => RESTING.clone().applyAxisAngle(UP, seat.facing).add(new Vector3(seat.x, 0, seat.z)), [seat]);
   useEffect(() => poseArm(arm, SHOULDER, RESTING, 1), [arm]);
-  useFrame(() => {
+  useFrame(({ invalidate }) => {
     const b = body.current;
     if (!b) return;
     // At rest there is nothing to do until the next move.
-    if (!motion) {
+    const pointing = motion ? null : aim;
+    if (!motion && !pointing) {
       if (!moving.current) return;
       moving.current = false;
       pose.lean = 0;
       pose.hand.copy(RESTING);
     } else {
       moving.current = true;
-      sample(motion, performance.now(), pose);
+      if (motion) sample(motion, performance.now(), pose);
+      else if (pointing) {
+        samplePoint(pointing, home, performance.now(), pose);
+        invalidate();
+      }
     }
     b.rotation.x = pose.lean * 0.3;
     b.position.set(Math.sin(seat.facing) * pose.lean * 0.5, 0, Math.cos(seat.facing) * pose.lean * 0.5);
     b.updateWorldMatrix(true, false);
-    poseArm(arm, SHOULDER, motion ? b.worldToLocal(pose.hand) : RESTING, 1);
+    poseArm(arm, SHOULDER, moving.current ? b.worldToLocal(pose.hand) : RESTING, 1, pointing ? b.worldToLocal(pointing.at.clone()) : undefined);
   });
 
   return (

@@ -31,6 +31,12 @@ export type Env = { now: number; rng: Rng; newToken: () => string; pace?: number
 /** Events to play out for everyone, and a token if the sender has just taken a seat. */
 export type Outcome = { events: GameEvent[]; token?: string };
 
+/** Whether this player may point at that one. Returns their own seat, or -1. */
+export function pointFrom(room: Room, token: string | null, at: number): number {
+  const seat = seatOf(room, token);
+  return room.game?.phase === 'turn' && seat >= 0 && at !== seat && room.seats[at] ? seat : -1;
+}
+
 function check(ok: unknown, why: string): asserts ok {
   if (!ok) throw new RuleError(why);
 }
@@ -68,7 +74,7 @@ export function syncPresence(room: Room, connected: ReadonlySet<string>, now: nu
 }
 
 /** Carry out one message (changes `room`). Throws `RuleError`, leaving the room as it was, if it is not allowed. */
-export function handle(room: Room, token: string | null, msg: Exclude<ClientMsg, { type: 'hello' }>, env: Env): Outcome {
+export function handle(room: Room, token: string | null, msg: Exclude<ClientMsg, { type: 'hello' | 'point' }>, env: Env): Outcome {
   const { now, rng } = env;
   const seat = seatOf(room, token);
   const free = ({ name, colour }: Profile, except = -1) => {

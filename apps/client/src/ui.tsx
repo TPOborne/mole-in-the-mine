@@ -88,6 +88,7 @@ export function RulesSheet({ onClose }: { onClose: () => void }) {
         <li><b>Map</b> lets you secretly check a goal card. <b>Rockfall</b> removes a tunnel.</li>
         <li>Reach the gold and the miners share it. Hit coal or run out of cards and the mole wins.</li>
         <li>After a <b>Map</b> you can publicly claim gold or coal. Claims might be lies.</li>
+        <li>Suspicious? <b>Tap a player</b> to point at them.</li>
         <li>Three rounds, new roles each time. Most gold wins.</li>
       </ul>
       <button className="btn go" onClick={onClose}>Got it</button>

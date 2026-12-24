@@ -18,6 +18,8 @@ export type ClientMsg =
   | { type: 'profile'; profile: Profile }
   | { type: 'leave' }
   | { type: 'action'; action: Action }
+  /** Point at another player. Just for show: it changes nothing in the game. */
+  | { type: 'point'; at: number }
   // Host only:
   | { type: 'mode'; mode: Mode }
   | { type: 'remove'; seat: number }
@@ -45,6 +47,7 @@ export type RoomView = {
 export type ServerMsg =
   | { type: 'token'; token: string }
   | { type: 'state'; room: RoomView; game: PlayerView | null; events: GameEvent[] }
+  | { type: 'point'; from: number; at: number }
   | { type: 'error'; message: string };
 
 /** Heartbeat: the server sends it and the page echoes it back. */
@@ -58,6 +61,8 @@ export const CLOSE = { noRoom: 4004, elsewhere: 4001, silent: 4000 } as const;
 const DURATION: Partial<Record<GameEvent['type'], number>> = {
   dig: 1200, use: 1200, map: 1500, rock: 1200, discard: 1200, undo: 600, draw: 500, reveal: 600,
 };
+/** How long a player points for, and so the shortest time between two points. */
+export const POINT_MS = 1700;
 export const durationOf = (events: GameEvent[]) => events.reduce((ms, e) => ms + (DURATION[e.type] ?? 0), 0);
 
 /* ---------- checking what clients send ---------- */
@@ -111,6 +116,7 @@ export function parseClientMsg(text: unknown): ClientMsg | null {
       return a && { type, action: a };
     }
     case 'mode': return x.mode === 'classic' || x.mode === 'calm' || x.mode === 'wild' ? { type, mode: x.mode } : null;
+    case 'point': return isInt(x.at) ? { type, at: x.at } : null;
     case 'remove': return isInt(x.seat) ? { type, seat: x.seat } : null;
     case 'leave': case 'start': case 'next': case 'skip': case 'lobby': return { type };
     default: return null;
