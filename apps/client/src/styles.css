@@ -252,3 +252,9 @@ button,a{touch-action:manipulation}
 .jam i+i{margin-left:-2px}
 .jam i::after{content:"";position:absolute;left:3px;right:3px;top:50%;height:2px;margin-top:-1px;border-radius:2px;background:var(--red);transform:rotate(-45deg)}
 .jam svg{width:calc(var(--b)*.62);height:calc(var(--b)*.62);fill:currentColor}
+/* "Bea broke your pickaxe!" across the middle of the table. Taps go straight through it. */
+.hit{position:fixed;left:50%;top:44%;z-index:4;translate:-50% -50%;width:max-content;max-width:calc(100vw - 32px);display:flex;align-items:center;gap:12px;padding:12px 20px 12px 12px;border-radius:20px;background:#2b0f0cf2;box-shadow:inset 0 0 0 2px var(--red),0 16px 40px #000c;font-size:18px;font-weight:600;line-height:1.25;pointer-events:none;animation:hit 3s cubic-bezier(.3,1.4,.5,1) both}
+.solid #app>.hit{pointer-events:none}
+.hit .jam{--b:40px;position:static;aspect-ratio:auto;animation:none;flex:none}
+.hit .jam i{margin:0}
+@keyframes hit{0%{opacity:0;transform:scale(.7)}8%{opacity:1;transform:none}88%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-8px)}}

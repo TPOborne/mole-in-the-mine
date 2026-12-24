@@ -110,11 +110,22 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
   }, [solid, tight]);
   const brief = solid ? tight : fit.short;
 
+  /** Someone has just broken one of your tools. */
+  const [hit, setHit] = useState<{ by: number; tool: Tool; at: number } | null>(null);
+  useEffect(() => {
+    if (!hit) return;
+    const t = window.setTimeout(() => setHit(null), 3000);
+    return () => window.clearTimeout(t);
+  }, [hit]);
+
   // `game` is the true state, which decides what you may do. `table` is what has visibly happened so far.
   const { table, step, landed } = usePlayback(state, game, (e) => {
     const sound = soundFor(e, state.events, me);
     if (sound) play(sound);
     if (e.type === 'dig' || e.type === 'rock' || e.type === 'use' || e.type === 'claim') buzz(12);
+    if (e.type === 'use' && e.card === 'break' && e.target === me) setHit({ by: e.p, tool: e.tools[0]!, at: performance.now() });
+    // Taken back, so it never happened.
+    if (e.type === 'undo') setHit(null);
     if (e.type === 'reveal') buzz([20, 40, 20]);
     if (e.type === 'map' && e.p === me) setSheet({ type: 'peek', goal: e.goal });
     if (e.type === 'turn') {
@@ -290,6 +301,12 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
       </div>
     ) : actions()}
 
+    {hit && (
+      <div key={hit.at} className="hit" role="alert">
+        <span className="jam"><i><Svg html={ICON[hit.tool]} /></i></span>
+        <span><b style={{ color: seats[hit.by]!.colour }}>{seats[hit.by]!.name}</b> broke your {TOOL_NAME[hit.tool]}!</span>
+      </div>
+    )}
     {eye && <div className={`peekrole ${game.role === 'mole' ? 'sab' : 'miner'}`}><Portrait role={game.role} />{ROLE_TEXT[game.role][0]}</div>}
     {sheet?.type === 'peek' && game.known[sheet.goal] && peek(sheet.goal)}
     {sheet?.type === 'rules' && <RulesSheet onClose={() => setSheet(null)} />}
