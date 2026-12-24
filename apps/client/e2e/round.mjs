@@ -184,19 +184,22 @@ try {
     if (phase() !== 'turn') break;
     if (best?.card.t === 'map' && best.row < 20) {
       await active.locator('[data-claim=gold]').waitFor();
-      if (!tried.has('map')) await shot(player, '7-peek');
-      await active.locator('[data-claim=gold]').tap();
-      await settle(() => tom.state.game.log.at(-1).type === 'claim' && same());
-    } else if (!tried.has('undo')) {
-      tried.add('undo');
-      await active.locator('[data-act=undo]').tap();
-      await settle(() => tom.state.game.log.at(-1).type === 'undo' && same());
-      assert.deepEqual(player.state.game.hand, hand);
-      continue;
+      if (!tried.has('map')) {
+        await shot(player, '7-peek');
+        // The question is still there after a refresh.
+        await active.reload();
+        await active.locator('[data-claim=gold]').waitFor();
+      }
+      // Later ones are answered as soon as they appear, to check that a tap made while a card is landing is kept.
+      if (tried.has('claim')) await button(player, 'Don’t claim').tap();
+      else if (tried.has('map')) {
+        tried.add('claim');
+        await active.locator('[data-claim=gold]').tap();
+        await settle(() => tom.state.game.log.some((e) => e.type === 'claim') && same());
+      } else await active.locator('[data-claim=gold]').tap();
     }
     if (best) tried.add(best.card.t);
-    // Tapped straight away, so this also checks that a tap made while a card is landing is kept.
-    await active.locator('[data-act=end]').tap();
+    // Turns end by themselves.
     await settle(() => phase() !== 'turn' || (!tom.state.game.acted && same()));
   }
 

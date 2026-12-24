@@ -49,15 +49,15 @@ const clamp = (k: number) => Math.min(1, Math.max(0, k));
 type Table = { n: number; me: number; colours: string[]; broken: ToolState[]; deckCount: number; discards: number };
 
 export function choreograph(step: Step, t: Table): Motion | null {
-  const { event } = step, move = event.type === 'undo' ? step.undone : event;
-  if (!move || !('p' in move) || !(event.type in GRAB)) return null;
+  const { event: move } = step;
+  if (!('p' in move) || !(move.type in GRAB)) return null;
   const p = move.p, seat = seatAt(p, t.me, t.n), mine = p === t.me, back = cardBackSVG();
   const inward = new Vector3(-seat.x, 0, -seat.z).normalize(), toSeat = inward.clone().negate();
 
   // Cards leave from the player's fan, or for you from the bottom of the screen, where your hand is.
   const home = mine ? new Vector3(0.4, 1.3, 7.1) : new Vector3(seat.x, 1.35, seat.z).addScaledVector(inward, 1.1);
   const rest = mine ? new Vector3(0.7, 1.2, 9.6) : new Vector3(0.3, 0.82, 0.98).applyAxisAngle(new Vector3(0, 1, 0), seat.facing).add(new Vector3(seat.x, 0, seat.z));
-  const hidden = move.type === 'discard' || event.type === 'draw';
+  const hidden = move.type === 'discard' || move.type === 'draw';
   // Other players' cards start with their backs to the table, and turn over on the way if they are played face up.
   const held = mine
     ? new Quaternion().setFromEuler(new Euler(0.35, 0, 0))
@@ -77,18 +77,11 @@ export function choreograph(step: Step, t: Table): Motion | null {
     : move.type === 'use' ? cardSVG({ t: move.card, tools: move.cardTools }, '')
     : move.type === 'map' ? cardSVG({ t: 'map' }, '')
     : move.type === 'rock' ? cardSVG({ t: 'rock' }, '') : back;
-  const base = { step, player: p, face: hidden ? back : face, under: back, rest, toSeat, goal: null, crash: null, grab: GRAB[event.type]! };
-
-  if (event.type === 'undo') {
-    let from = k(0, pile, flat, 0.95);
-    if (move.type === 'dig') from = k(0, on(cellSpot(move.cell)));
-    if (move.type === 'use' && move.card === 'break') from = k(0, on(toolSpot(seatAt(move.target, t.me, t.n), t.broken[move.target]!, move.tools[0]!)), flat, PAD_SCALE);
-    return { ...base, keys: [from, { ...from, at: base.grab }, { ...inHand(0.95), arc: 1.3 }], release: 0.95 };
-  }
+  const base = { step, player: p, face: hidden ? back : face, under: back, rest, toSeat, goal: null, crash: null, grab: GRAB[move.type]! };
 
   // You have already picked your card up by tapping it, so on your own screen it sets off at once.
   const start = mine ? [inHand(0)] : [inHand(0), inHand(base.grab), lifted(base.grab + 0.11)];
-  if (mine && event.type !== 'draw') base.grab = 0;
+  if (mine && move.type !== 'draw') base.grab = 0;
   const toPile = (at: number) => k(at, pile, flat, 0.95, 1.1);
   switch (move.type) {
     case 'dig': return { ...base, keys: [...start, k(0.8, on(cellSpot(move.cell)), flat, 1, 1.1)], release: 0.82 };

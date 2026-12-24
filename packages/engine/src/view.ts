@@ -13,7 +13,6 @@ export type PlayerView = Pick<
   board: Board;
   /** Goals this player has checked with a Map. */
   known: GameState['known'][number];
-  canUndo: boolean;
   /** Only once the round is over: everyone's role, the gains and the gold totals. */
   reveal: { result: RoundResult; roles: Role[]; scores: number[]; hist: number[][] } | null;
 };
@@ -38,7 +37,6 @@ export function viewFor(s: GameState, me: number): PlayerView {
     deckCount: s.deck.length,
     board,
     known: s.known[me]!,
-    canUndo: s.undo !== null,
     reveal: over && s.result ? { result: s.result, roles: s.roles, scores: s.scores, hist: s.hist } : null,
   });
 }

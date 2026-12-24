@@ -10,7 +10,7 @@ RATE = 48000
 # Rumble below this many Hz is removed, and how loud the sound should be in the game (dB).
 # Sounds that play all the time are kept quieter than the big moments.
 SETTINGS = {
-    'place': (55, -19), 'draw': (180, -29), 'discard': (150, -23), 'undo': (180, -24), 'map': (250, -24), 'slide': (160, -24),
+    'place': (55, -19), 'draw': (180, -29), 'discard': (150, -23), 'map': (250, -24), 'slide': (160, -24),
     'break': (120, -17), 'fix': (120, -18), 'rocks': (90, -17), 'gold': (400, -18), 'coal': (35, -15), 'turn': (280, -20), 'point': (100, -11), 'fail': (60, -17),
 }
 
@@ -101,14 +101,13 @@ for path in sorted(glob.glob(os.path.join(SRC, '*.wav')), key=lambda p: [int(t) 
     if m and m[1] in SETTINGS:
         takes.setdefault(m[1], []).append(clean(path, m[1]))
 
-# Until they are recorded, make the four card moves out of the one card slide.
+# Until they are recorded, make the three card moves out of the one card slide.
 if 'slide' in takes:
     s = takes['slide'][0] / rms(takes['slide'][0])
     head = trim(s[:int(RATE * .3)])
     made = {
         'draw': stretch(head, 1.3),
         'discard': join((0, stretch(s, .92) * .8), (.16, takes['place'][0] / rms(takes['place'][0]) * .7)) if 'place' in takes else stretch(s, .85),
-        'undo': trim(stretch(s, 1.12)[::-1]),
         'map': cut_lows(join((0, stretch(head, 1.7)), (.13, stretch(head, 1.45) * .8), (.27, stretch(head, 1.9) * .6)), 700),
     }
     for name, d in made.items():

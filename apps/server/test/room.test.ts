@@ -54,10 +54,12 @@ describe('playing', () => {
   it('makes the next action wait until the card has landed', () => {
     const room = playing(), cur = room.game!.cur;
     const { events } = send(room, cur, { type: 'action', action: { type: 'discard', card: room.game!.hands[cur]![0]!.id } });
-    expect(() => send(room, cur, { type: 'action', action: { type: 'endTurn' } })).toThrow(/Wait/);
+    const next = (cur + 1) % 3, discard = { type: 'action', action: { type: 'discard', card: room.game!.hands[next]![0]!.id } } as const;
+    expect(room.game!.cur).toBe(next);
+    expect(() => send(room, next, discard)).toThrow(/Wait/);
     clock += durationOf(events);
-    send(room, cur, { type: 'action', action: { type: 'endTurn' } });
-    expect(room.game!.cur).toBe((cur + 1) % 3);
+    send(room, next, discard);
+    expect(room.game!.cur).toBe((next + 1) % 3);
   });
 
   it('keeps an absent player’s seat, and lets the host skip them after a minute', () => {

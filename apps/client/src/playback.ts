@@ -6,12 +6,12 @@ import type { RoomState } from './useRoom';
 /* The server sends the finished result of a move together with what happened. Playback holds the
    table back, so that it only changes as each card is picked up and put down. */
 
-/** One event being acted out. `undone` is the move that an undo takes back. */
-export type Step = { event: GameEvent; undone: GameEvent | null; start: number; ms: number };
+/** One event being acted out. */
+export type Step = { event: GameEvent; start: number; ms: number };
 
 /** When a card leaves where it was, and when it arrives, as a share of the step. */
-export const GRAB: Partial<Record<GameEvent['type'], number>> = { dig: 0.2, use: 0.2, map: 0.18, rock: 0.18, discard: 0.2, draw: 0.38, undo: 0.38 };
-export const LAND: Partial<Record<GameEvent['type'], number>> = { dig: 0.8, use: 0.74, map: 0.5, rock: 0.62, discard: 0.84, draw: 0.95, undo: 0.95, reveal: 0.05 };
+export const GRAB: Partial<Record<GameEvent['type'], number>> = { dig: 0.2, use: 0.2, map: 0.18, rock: 0.18, discard: 0.2, draw: 0.38 };
+export const LAND: Partial<Record<GameEvent['type'], number>> = { dig: 0.8, use: 0.74, map: 0.5, rock: 0.62, discard: 0.84, draw: 0.95, reveal: 0.05 };
 
 const withHand = (v: PlayerView, p: number, by: number): PlayerView =>
   ({ ...v, handCounts: v.handCounts.map((n, i) => (i === p ? n + by : n)) });
@@ -21,7 +21,6 @@ export function grab(v: PlayerView, e: GameEvent, final: PlayerView): PlayerView
   switch (e.type) {
     case 'dig': case 'use': case 'map': case 'rock': case 'discard': return withHand(v, e.p, -1);
     case 'draw': return { ...v, deckCount: v.deckCount - 1 };
-    case 'undo': return { ...v, board: final.board, broken: final.broken, discards: final.discards };
     default: return v;
   }
 }
@@ -40,7 +39,7 @@ export function land(v: PlayerView, e: GameEvent, final: PlayerView): PlayerView
       return { ...v, board, discards: v.discards + 1 };
     }
     case 'discard': return { ...v, discards: v.discards + 1 };
-    case 'draw': case 'undo': return withHand(v, e.p, 1);
+    case 'draw': return withHand(v, e.p, 1);
     case 'reveal': {
       const k = key(GOALS[e.goal]!);
       return { ...v, board: { ...v.board, [k]: final.board[k]! } };
@@ -50,10 +49,6 @@ export function land(v: PlayerView, e: GameEvent, final: PlayerView): PlayerView
     default: return v;
   }
 }
-
-/** The move that the undo at the end of this log takes back. */
-export const lastMove = (log: GameEvent[]): GameEvent | null =>
-  log.findLast((e) => e.type === 'dig' || e.type === 'use' || e.type === 'rock' || e.type === 'discard') ?? null;
 
 /* Moves are acted out even on phones set to reduce motion, as the arms are how you
    see who did what. Only the extras, such as the gliding camera, are left out there. */
@@ -100,8 +95,8 @@ export function usePlayback(state: RoomState, game: PlayerView, onLand: (e: Game
     for (const event of events) {
       const ms = durationOf([event]) * pace;
       if (ms) {
-        const undone = event.type === 'undo' ? lastMove(game.log) : null, start = now + at;
-        const begin = () => setStep({ event, undone, start, ms });
+        const start = now + at;
+        const begin = () => setStep({ event, start, ms });
         if (at) later(at, begin);
         else begin();
         later(at + ms * (GRAB[event.type] ?? 0), () => show(grab(view, event, run.final)));

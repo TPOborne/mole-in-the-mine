@@ -121,7 +121,6 @@ body.short .status{display:none}
 .card.sel{--ty:-8px;--sc:1.06}.card.sel>span>svg{outline:2px solid var(--gold);outline-offset:2px}
 .card.turned{--rt:180deg}
 .hand.has .card:not(.sel){opacity:.7}
-.hand.done .card{opacity:.4;pointer-events:none}
 .card.new>span>svg{animation:draw .3s ease-out}
 @keyframes draw{from{transform:translateY(24px);opacity:0}}
 .slot{height:50px;display:flex;align-items:flex-end}.slot::before{content:"";width:100%;aspect-ratio:56/40;border-radius:6px;box-shadow:inset 0 0 0 1.5px #ffffff12}

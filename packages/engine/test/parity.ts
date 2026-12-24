@@ -88,20 +88,19 @@ export function checkParity(mode: Mode) {
         const discard = () => { const i = Math.floor(choose() * hand.length); return { a: { type: 'discard', card: hand[i]!.id } as Action, up: 0, run: () => (o.pick(i, 0), o.discard()) }; };
         const move = () => (digs.length && choose() < 0.7 ? any(digs) : moves.length && choose() < 0.8 ? any(moves) : discard());
 
-        let m = move();
-        m.run(); go(m.a);
-        if (s.undo && choose() < 0.2) {
-          o.undo(); go({ type: 'undo' });
-          m = move();
-          m.run(); go(m.a);
-        }
-        const checked = Object.keys(s.known[s.cur]!);
-        if (s.phase === 'turn' && checked.length && choose() < 0.5) {
+        const m = move(), claim = () => {
+          const checked = Object.keys(s.known[s.cur]!);
+          if (!checked.length || choose() < 0.5) return false;
           const goal = +any(checked), v = any(['gold', 'coal'] as const);
           o.claim(goal, v); go({ type: 'claim', goal, v });
-        }
-        if (s.phase === 'turn') {
-          o.end(); go({ type: 'endTurn' });
+          return true;
+        };
+        claim();
+        m.run(); go(m.a);
+        // Only a Map leaves something to decide. The original has an End turn button, but here turns end by themselves.
+        if (s.acted && !claim()) go({ type: 'endTurn' });
+        if (o.S.phase === 'turn') {
+          o.end();
           if (o.S.phase === 'pass') o.begin();
         }
         compare(o, s);

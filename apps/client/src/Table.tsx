@@ -124,10 +124,7 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
     if (sound) play(sound);
     if (e.type === 'dig' || e.type === 'rock' || e.type === 'use' || e.type === 'claim') buzz(12);
     if (e.type === 'use' && e.card === 'break' && e.target === me) setHit({ by: e.p, tool: e.tools[0]!, at: performance.now() });
-    // Taken back, so it never happened.
-    if (e.type === 'undo') setHit(null);
     if (e.type === 'reveal') buzz([20, 40, 20]);
-    if (e.type === 'map' && e.p === me) setSheet({ type: 'peek', goal: e.goal });
     if (e.type === 'turn') {
       if (e.p === me) buzz(30);
       setView(null);
@@ -135,6 +132,9 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
     }
   });
   const over = game.phase !== 'turn', myTurn = table.cur === me && game.cur === me, canPlay = myTurn && !over && !game.acted;
+  // After a Map, your turn waits for what you say about it, even if you reload the page meanwhile.
+  const looked = myTurn && !over && game.acted ? game.log.findLast((e) => e.type === 'map') : undefined;
+  const asked = looked?.type === 'map' && (!step || landed.some((e) => e.type === 'map')) ? looked.goal : null;
   const card = game.hand.find((c) => c.id === sel) ?? null;
   const jammed = anyBroken(game.broken[me]!);
 
@@ -146,7 +146,7 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
     if (lastPoint.at === me) buzz([12, 60, 12]);
   }, [lastPoint, me]);
 
-  // A card you have just played, or taken back, is no longer selected.
+  // A card you have just played is no longer selected.
   useEffect(() => {
     if (!events.some((e) => 'p' in e && e.p === me && e.type !== 'claim' && e.type !== 'turn' && e.type !== 'draw')) return;
     setSel(null);
@@ -188,7 +188,6 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
   const reached = landed.some((e) => e.type === 'reveal');
   const [status, warn] = ((): [string, boolean?] => {
     if (over && reached) return [game.reveal?.result.winner === 'miners' ? 'The tunnel broke through to the gold!' : 'The tunnel hit coal!'];
-    if (game.acted && myTurn && !over) return [game.canUndo ? 'Undo, or end your turn' : 'End your turn when you’re ready'];
     if (!card || !canPlay) {
       const last = game.log.map((e) => describe(e, seats, me)).filter(Boolean).at(-1);
       if (canPlay && trouble) return [`${trouble} · ${game.hand.some((c) => c.t === 'fix' && affectedTools(c, me, me, game.broken).length) ? 'play your Fix card' : 'you can’t dig'}`, true];
@@ -283,7 +282,7 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
 
     <button className={`status${warn ? ' warn' : ''}`} onClick={() => setSheet({ type: 'log' })}><Icon name={warn ? 'warn' : 'info'} /><span>{status}</span></button>
 
-    <div className={`hand${card ? ' has' : ''}${myTurn && game.acted ? ' done' : ''}`} style={{ gridTemplateColumns: `repeat(${slots},calc((100% - 40px) / 6))` }}>
+    <div className={`hand${card ? ' has' : ''}`} style={{ gridTemplateColumns: `repeat(${slots},calc((100% - 40px) / 6))` }}>
       {hand.map((c) => (
         <button key={c.id} data-card={c.id} aria-pressed={c.id === sel} aria-label={`${c.t === 'path' ? (c.dead ? 'Dead end' : 'Tunnel') : LABEL[c.t]} card${c.t === 'path' && trouble ? `, can’t be played: ${trouble.toLowerCase()}` : ''}`}
           className={`card${c.id === sel ? ' sel' : ''}${c.id === sel && flipped ? ' turned' : ''}${c.id === drew ? ' new' : ''}${c.t === 'path' && trouble ? ' jammed' : ''}`} onClick={() => select(c)}>
@@ -308,22 +307,14 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
       </div>
     )}
     {eye && <div className={`peekrole ${game.role === 'mole' ? 'sab' : 'miner'}`}><Portrait role={game.role} />{ROLE_TEXT[game.role][0]}</div>}
-    {sheet?.type === 'peek' && game.known[sheet.goal] && peek(sheet.goal)}
+    {asked !== null ? peek(asked) : sheet?.type === 'peek' && game.known[sheet.goal] && peek(sheet.goal)}
     {sheet?.type === 'rules' && <RulesSheet onClose={() => setSheet(null)} />}
     {sheet?.type === 'menu' && <Menu room={room} game={game} api={api} onRules={() => setSheet({ type: 'rules' })} onClose={() => setSheet(null)} />}
     {sheet?.type === 'log' && log()}
   </>;
 
   function actions() {
-    // The last card is still landing. The results follow.
-    if (over) return <div className="actions one"><button className="btn" disabled>End turn</button></div>;
     if (game.cur !== me && room.host === me && room.skipMs !== null) return <SkipButton key={room.skipMs} ms={room.skipMs} label={`Skip ${waitingFor.name}`} api={api} />;
-    if (myTurn && game.acted) {
-      const end = <button className="btn go" data-act="end" onClick={() => api.act({ type: 'endTurn' })}>End turn</button>;
-      return game.canUndo
-        ? <div className="split"><button className="btn" data-act="undo" onClick={() => api.act({ type: 'undo' })}><Icon name="undo" />Undo</button>{end}</div>
-        : <div className="actions one">{end}</div>;
-    }
     return (
       <div className="actions">
         <button className="btn" data-act="rot" disabled={card?.t !== 'path'} onClick={() => setFlipped(!flipped)}><Icon name="rot" />Rotate</button>
@@ -333,8 +324,10 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
   }
 
   function peek(goal: number) {
-    const v = game.known[goal]!, close = () => setSheet(null);
-    const claim = (say: 'gold' | 'coal') => { api.act({ type: 'claim', goal, v: say }); close(); };
+    const v = game.known[goal]!;
+    // Straight after the Map, saying nothing ends the turn. Later on, it just puts this away.
+    const close = () => { setSheet(null); if (asked !== null) api.act({ type: 'endTurn' }); };
+    const claim = (say: 'gold' | 'coal') => { api.act({ type: 'claim', goal, v: say }); setSheet(null); };
     return (
       <Sheet>
         <div className="peek">
@@ -346,7 +339,7 @@ export function Table({ state, game, api }: { state: RoomState; game: PlayerView
             <button key={say} className="btn go" data-claim={say} onClick={() => claim(say)}><ClaimDot v={say} colour={seats[me]!.colour} />Claim {say}</button>
           ))}
         </div>
-        <button className="btn ghost" onClick={close}>Don’t claim (you can tap this goal later)</button>
+        <button className="btn ghost" onClick={close}>{asked !== null ? 'Don’t claim (you can on a later turn)' : 'Don’t claim'}</button>
       </Sheet>
     );
   }

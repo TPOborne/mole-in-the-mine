@@ -34,7 +34,7 @@ export type Action =
   | { type: 'rock'; card: string; cell: Cell }
   | { type: 'discard'; card: string }
   | { type: 'claim'; goal: number; v: GoalKind }
-  | { type: 'undo' }
+  /** Say nothing about the goal you have just checked. Every other turn ends by itself. */
   | { type: 'endTurn' };
 
 /**
@@ -50,7 +50,6 @@ export type GameEvent =
   | { type: 'discard'; p: number }
   | { type: 'draw'; p: number }
   | { type: 'claim'; p: number; goal: number; v: GoalKind }
-  | { type: 'undo'; p: number }
   | { type: 'reveal'; goal: number; kind: GoalKind }
   | { type: 'turn'; p: number }
   | { type: 'roundEnd'; winner: 'miners' | 'mole' };
@@ -90,8 +89,8 @@ export type GameState = {
   known: Known[];
   claims: Claim[][];
   discards: number;
+  /** The current player has used a Map, and has yet to claim something or say nothing. */
   acted: boolean;
-  undo: Pick<GameState, 'board' | 'hands' | 'broken' | 'discards'> | null;
   gold: number[];
   scores: number[];
   hist: number[][];

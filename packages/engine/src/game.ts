@@ -29,7 +29,7 @@ export function newGame(n: number, mode: Mode, rng: Rng, balance: Balance = bala
   const zeros = () => Array<number>(n).fill(0);
   const blank: GameState = {
     n, mode, balance, round: 0, phase: 'reveal', first: 0, cur: 0, ready: [], roles: [], deck: [], hands: [], broken: [],
-    board: {}, known: [], claims: [], discards: 0, acted: false, undo: null, gold: goldPool(rng), scores: zeros(),
+    board: {}, known: [], claims: [], discards: 0, acted: false, gold: goldPool(rng), scores: zeros(),
     hist: [], result: null, log: [],
   };
   const first = Math.floor(rng() * n);
@@ -68,7 +68,7 @@ function startRound(s: GameState, first: number, rng: Rng, emit: (e: GameEvent) 
   s.known = each(() => ({}));
   s.claims = [[], [], []];
   s.ready = each(() => false);
-  Object.assign(s, { first, cur: first, phase: 'reveal', discards: 0, acted: false, undo: null, result: null, log: [] });
+  Object.assign(s, { first, cur: first, phase: 'reveal', discards: 0, acted: false, result: null, log: [] });
   emit({ type: 'roundStart', round: s.round, first });
 }
 
@@ -114,13 +114,7 @@ export function act(state: GameState, p: number, a: Action, rng: Rng): Step {
       return step(state, (s, emit) => {
         s.claims[a.goal] = [...s.claims[a.goal]!.filter((c) => c.p !== p), { p, v: a.v }];
         emit({ type: 'claim', p, goal: a.goal, v: a.v });
-      });
-    case 'undo':
-      check(state.undo, 'There is nothing to undo.');
-      return step(state, (s, emit) => {
-        // Only the card comes back. A claim made since then has been seen, so it stays.
-        Object.assign(s, s.undo, { undo: null, acted: false });
-        emit({ type: 'undo', p });
+        if (s.acted) endTurn(s, rng, emit);
       });
     case 'endTurn':
       check(state.acted, 'Play or discard a card first.');
@@ -138,10 +132,7 @@ function playCard(state: GameState, p: number, a: CardAction, rng: Rng): Step {
   check(card, 'That card is not in your hand.');
 
   return step(state, (s, emit) => {
-    const { board, hands, broken, discards } = state;
-    s.undo = structuredClone({ board, hands, broken, discards });
     s.hands[p] = s.hands[p]!.filter((c) => c.id !== a.card);
-    s.acted = true;
     if (a.type !== 'dig') s.discards++;
 
     switch (a.type) {
@@ -171,7 +162,7 @@ function playCard(state: GameState, p: number, a: CardAction, rng: Rng): Step {
         const goal = Number.isInteger(a.goal) && GOALS[a.goal] && s.board[key(GOALS[a.goal]!)];
         check(goal && goal.kind === 'goal' && !goal.revealed, 'Pick a face-down goal card.');
         s.known[p]![a.goal] = goal.goal!;
-        s.undo = null;
+        s.acted = true;
         emit({ type: 'map', p, goal: a.goal });
         break;
       }
@@ -189,6 +180,8 @@ function playCard(state: GameState, p: number, a: CardAction, rng: Rng): Step {
       default:
         throw new RuleError('Unknown action.');
     }
+    // After a Map, the turn goes on until they have claimed something or chosen not to.
+    if (s.phase === 'turn' && !s.acted) endTurn(s, rng, emit);
   });
 }
 
@@ -200,7 +193,6 @@ function endTurn(s: GameState, rng: Rng, emit: (e: GameEvent) => void) {
     emit({ type: 'draw', p: s.cur });
   }
   s.acted = false;
-  s.undo = null;
   for (let i = 1; i <= s.n; i++) {
     const next = (s.cur + i) % s.n;
     if (!s.hands[next]!.length) continue;
@@ -230,7 +222,6 @@ function endRound(s: GameState, why: RoundResult['why'], rng: Rng, emit: (e: Gam
     emit({ type: 'reveal', goal, kind: g.goal! });
   });
   s.result = { winner, why, finder: s.cur, gains };
-  s.undo = null;
   s.phase = 'roundEnd';
   emit({ type: 'roundEnd', winner });
 }

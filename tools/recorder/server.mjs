@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
 const PORT = Number(process.env.PORT ?? 8900), here = import.meta.dirname;
 const folder = resolve(process.argv[2] ?? join(here, '../../sounds'));
 mkdirSync(folder, { recursive: true });
-const NAME = /^(place|draw|discard|undo|map|slide|break|fix|rocks|gold|fail|coal|turn|point)-([1-9]\d?)\.wav$/;
+const NAME = /^(place|draw|discard|map|slide|break|fix|rocks|gold|fail|coal|turn|point)-([1-9]\d?)\.wav$/;
 
 createServer((req, res) => {
   const { pathname } = new URL(req.url, 'http://x'), file = /^\/takes\/(.+)$/.exec(pathname)?.[1];

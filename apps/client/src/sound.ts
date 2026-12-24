@@ -79,7 +79,6 @@ const SOUNDS = {
   place: (c: BaseAudioContext, t: number) => { noise(c, t, 900, 0.09, 0.5); tone(c, t, 170, 0.11, 0.28, 'sine', 90); },
   draw: (c: BaseAudioContext, t: number) => noise(c, t, 4200, 0.09, 0.22),
   discard: (c: BaseAudioContext, t: number) => { noise(c, t, 2200, 0.13, 0.22); noise(c, t + 0.11, 700, 0.07, 0.3); },
-  undo: (c: BaseAudioContext, t: number) => { noise(c, t, 1800, 0.1, 0.2); noise(c, t + 0.08, 3400, 0.1, 0.2); },
   map: (c: BaseAudioContext, t: number) => [0, 0.09, 0.2].forEach((d) => noise(c, t + d, 5200, 0.08, 0.2, 0.5)),
   break: (c: BaseAudioContext, t: number) => { noise(c, t, 2100, 0.2, 0.5, 2); tone(c, t, 420, 0.24, 0.16, 'square', 130); },
   fix: (c: BaseAudioContext, t: number) => { tone(c, t, 660, 0.16, 0.2, 'triangle'); tone(c, t + 0.09, 990, 0.26, 0.2, 'triangle'); },
@@ -103,7 +102,7 @@ export function play(name: Sound) {
 export function soundFor(e: GameEvent, all: GameEvent[], me: number): Sound | null {
   switch (e.type) {
     case 'dig': return 'place';
-    case 'discard': case 'draw': case 'undo': case 'map': return e.type;
+    case 'discard': case 'draw': case 'map': return e.type;
     case 'use': return e.card;
     case 'rock': return 'rocks';
     case 'claim': return 'place';

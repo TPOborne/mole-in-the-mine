@@ -11,5 +11,4 @@ export const SOUND_FILES: Record<string, string[]> = {
   point: ['point-1'],
   rocks: ['rocks-1'],
   turn: ['turn-1'],
-  undo: ['undo-1'],
 };

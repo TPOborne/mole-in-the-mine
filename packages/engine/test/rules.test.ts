@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { act, balanceFor, beginPlay, fullDeck, legalCells, newGame, nextRound, RuleError, skipTurn, viewFor, type CardFace, type Mode } from '../src';
+import { act, balanceFor, beginPlay, fullDeck, legalCells, newGame, nextRound, RuleError, skipTurn, viewFor, type Action, type CardFace, type Mode } from '../src';
 import { buildDeck, edges } from '../src/deck';
 import { lay, path, play, seeded, shaft, table } from './helpers';
 
@@ -118,50 +118,45 @@ describe('claims', () => {
   it('need a Map first, can be lies, and can be changed on a later turn', () => {
     let s = table([{ t: 'map' }]);
     expect(() => play(s, 0, { type: 'claim', goal: 1, v: 'gold' })).toThrow(RuleError);
-    s = play(s, 0, map, { type: 'claim', goal: 1, v: 'coal' });
+    s = play(s, 0, map);
+    expect(s).toMatchObject({ cur: 0, acted: true });
+    s = play(s, 0, { type: 'claim', goal: 1, v: 'coal' });
     expect(s.known[0]).toEqual({ 1: 'gold' });
     expect(s.claims[1]).toEqual([{ p: 0, v: 'coal' }]);
-    s = play(s, 0, { type: 'endTurn' });
+    expect(s).toMatchObject({ cur: 1, acted: false });
     expect(() => play(s, 0, { type: 'claim', goal: 1, v: 'gold' })).toThrow(/turn/);
     s.cur = 0;
-    expect(play(s, 0, { type: 'claim', goal: 1, v: 'gold' }).claims[1]).toEqual([{ p: 0, v: 'gold' }]);
+    // Before playing a card, a claim does not use up the turn.
+    expect(play(s, 0, { type: 'claim', goal: 1, v: 'gold' })).toMatchObject({ cur: 0, claims: [[], [{ p: 0, v: 'gold' }], []] });
   });
 
-  it('survive an Undo', () => {
-    const s = table([path('NS')]);
-    s.known[0] = { 1: 'gold' };
-    const after = play(s, 0, dig(2, 7), { type: 'claim', goal: 1, v: 'gold' }, { type: 'undo' });
-    expect(after.claims[1]).toHaveLength(1);
-    expect(after.board['2,7']).toBeUndefined();
+  it('can be left out, which ends the turn too', () => {
+    const s = table([{ t: 'map' }, brk]);
+    expect(() => play(s, 0, { type: 'endTurn' })).toThrow(/first/);
+    expect(() => play(s, 0, map, { type: 'discard', card: 'h1' })).toThrow(/already/);
+    expect(play(s, 0, map, { type: 'endTurn' })).toMatchObject({ cur: 1, claims: [[], [], []] });
   });
 });
 
 describe('turns', () => {
-  it('Undo gives the card back until End turn, but not after a Map', () => {
-    const s = table([brk, { t: 'map' }]);
-    const undone = play(s, 0, { type: 'use', card: 'h0', target: 1 }, { type: 'undo' });
-    expect(undone).toMatchObject({ hands: s.hands, broken: s.broken, acted: false });
-    expect(() => play(s, 0, { type: 'map', card: 'h1', goal: 0 }, { type: 'undo' })).toThrow(/undo/);
-    expect(() => play(s, 0, { type: 'discard', card: 'h0' }, { type: 'endTurn' }, { type: 'undo' })).toThrow(RuleError);
-  });
-
-  it('draws only at End turn, so an Undo never shows the next card', () => {
-    const s = table(), next = s.deck[0];
-    const played = play(s, 0, { type: 'discard', card: s.hands[0]![0]!.id });
-    expect(played.hands[0]).toHaveLength(5);
-    expect(() => play(played, 0, { type: 'discard', card: s.hands[0]![1]!.id })).toThrow(/already/);
-    const ended = play(played, 0, { type: 'endTurn' });
-    expect(ended.hands[0]!.at(-1)).toEqual(next);
-    expect(ended.cur).toBe(1);
+  it('end by themselves once a card is played, with a new card drawn', () => {
+    const s = lay(table([path('NS'), brk, { t: 'rock' }]), [2, 7, 'NS']), next = s.deck[0];
+    for (const a of [dig(2, 6), { type: 'use', card: 'h1', target: 1 }, { type: 'rock', card: 'h2', cell: { c: 2, r: 7 } }, { type: 'discard', card: 'h0' }] as Action[]) {
+      const { state, events } = act(s, 0, a, seeded(1));
+      expect(state).toMatchObject({ cur: 1, acted: false });
+      expect(state.hands[0]).toHaveLength(6);
+      expect(state.hands[0]!.at(-1)).toEqual(next);
+      expect(events.slice(1).map((e) => e.type)).toEqual(['draw', 'turn']);
+    }
   });
 
   it('skips empty hands, and the Mole wins when all the cards are gone', () => {
     const s = table([brk]);
     s.deck = [];
     s.hands = [s.hands[0]!.slice(0, 1), [], s.hands[2]!.slice(0, 1)];
-    let after = play(s, 0, { type: 'discard', card: 'h0' }, { type: 'endTurn' });
+    let after = play(s, 0, { type: 'discard', card: 'h0' });
     expect(after.cur).toBe(2);
-    after = play(after, 2, { type: 'discard', card: after.hands[2]![0]!.id }, { type: 'endTurn' });
+    after = play(after, 2, { type: 'discard', card: after.hands[2]![0]!.id });
     expect(after.result).toMatchObject({ winner: 'mole', why: 'out', gains: [0, 0, 4] });
   });
 
@@ -178,7 +173,7 @@ describe('ending a round', () => {
     const s = shaft(table([path('NS')]), 2);
     s.gold = [1, 3, 2, 1];
     const after = play(s, 0, dig(2, 1));
-    expect(after).toMatchObject({ phase: 'roundEnd', scores: [4, 2, 0], gold: [1], undo: null });
+    expect(after).toMatchObject({ phase: 'roundEnd', scores: [4, 2, 0], gold: [1] });
     expect(after.result).toMatchObject({ winner: 'miners', finder: 0 });
   });
 
@@ -241,6 +236,6 @@ describe('hidden information', () => {
 
   it('announces a discard without saying which card it was', () => {
     const { events } = act(table([brk]), 0, { type: 'discard', card: 'h0' }, seeded(1));
-    expect(events).toEqual([{ type: 'discard', p: 0 }]);
+    expect(events).toEqual([{ type: 'discard', p: 0 }, { type: 'draw', p: 0 }, { type: 'turn', p: 1 }]);
   });
 });

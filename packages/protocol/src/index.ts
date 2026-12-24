@@ -60,7 +60,7 @@ export const CLOSE = { noRoom: 4004, elsewhere: 4001, silent: 4000 } as const;
 
 /** How long each event takes to play out on the table, in milliseconds. */
 const DURATION: Partial<Record<GameEvent['type'], number>> = {
-  dig: 1200, use: 1200, map: 1500, rock: 1200, discard: 1200, undo: 600, draw: 500, reveal: 600,
+  dig: 1200, use: 1200, map: 1500, rock: 1200, discard: 1200, draw: 500, reveal: 600,
 };
 /** How long a player points for, and so the shortest time between two points. */
 export const POINT_MS = 1700;
@@ -84,7 +84,7 @@ function action(x: unknown): Action | null {
   const cell = isObj(x.cell) && isInt(x.cell.c) && isInt(x.cell.r) ? { c: x.cell.c, r: x.cell.r } : null;
   const { type, card, goal, target, flipped, v } = x;
   switch (type) {
-    case 'ready': case 'undo': case 'endTurn': return { type };
+    case 'ready': case 'endTurn': return { type };
     case 'discard': return isStr(card) ? { type, card } : null;
     case 'dig': return isStr(card) && cell && typeof flipped === 'boolean' ? { type, card, cell, flipped } : null;
     case 'rock': return isStr(card) && cell ? { type, card, cell } : null;

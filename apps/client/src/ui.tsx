@@ -54,7 +54,6 @@ export function describe(e: GameEvent, seats: SeatView[], me: number | null): st
     case 'rock': return `${who(e.p)} caused a rockfall`;
     case 'map': return `${who(e.p)} secretly checked the ${PLACE[e.goal]} goal`;
     case 'discard': return `${who(e.p)} discarded a card`;
-    case 'undo': return `${who(e.p)} took the card back`;
     case 'claim': return `${who(e.p)} ${e.p === me ? 'claim' : 'claims'} the ${PLACE[e.goal]} goal is ${e.v}`;
     case 'use': {
       const whose = e.target === e.p ? (e.p === me ? 'your own' : 'their own') : e.target === me ? 'your' : `${seats[e.target]!.name}’s`;
@@ -83,12 +82,12 @@ export function RulesSheet({ onClose }: { onClose: () => void }) {
       <ul>
         <li>Everyone secretly gets a role. Most players are <b>Miners</b>, but one is the <b>Mole</b>. Bigger games can have two Moles, who don’t know each other.</li>
         <li>With more players, some cards are left out, so the draw pile runs out sooner. The lobby shows how many are in play.</li>
-        <li>On your turn, play one card or discard one. You draw a new one when you end your turn.</li>
+        <li>On your turn, play one card or discard one. You then draw a new one, and your turn ends.</li>
         <li><b>Tunnels</b> must link back to the start and match every neighbour. <b>Rotate</b> turns a card upside down.</li>
         <li><b>Break</b> a player’s pickaxe, lantern or cart and they can’t dig until it’s fixed. <b>Fix</b> repairs the tools shown on the card.</li>
         <li><b>Map</b> lets you secretly check a goal card. <b>Rockfall</b> removes a tunnel.</li>
         <li>Reach the gold and the miners share it. Hit coal or run out of cards and the moles win.</li>
-        <li>After a <b>Map</b> you can publicly claim gold or coal. Claims might be lies.</li>
+        <li>After a <b>Map</b> you can publicly claim gold or coal, which ends your turn. Claims might be lies.</li>
         <li>Suspicious? <b>Tap a player</b> to point at them.</li>
         <li>Three rounds, new roles each time. Most gold wins.</li>
       </ul>

@@ -6,24 +6,11 @@ import type { PlayerView } from './view';
 /* A computer player. It is given a `PlayerView`, exactly what a person in that seat can see, so
    it has to work out where the gold is and who the Mole might be from claims and play. */
 
-/** The round so far, leaving out moves that were taken back. */
-function story(log: GameEvent[]): GameEvent[] {
-  const out: GameEvent[] = [];
-  for (const e of log) {
-    if (e.type !== 'undo') out.push(e);
-    else {
-      const i = out.findLastIndex((x) => x.type === 'dig' || x.type === 'use' || x.type === 'rock' || x.type === 'discard');
-      if (i >= 0) out.splice(i, 1);
-    }
-  }
-  return out;
-}
-
 /** How likely each player is to be the Mole, judging by what they have done. */
 export function suspicion(v: PlayerView): number[] {
   const s = v.handCounts.map(() => 0);
   const add = (p: number, by: number) => (s[p]! += by);
-  for (const e of story(v.log)) {
+  for (const e of v.log) {
     if (e.type === 'dig') add(e.p, e.dead ? 0.5 : -0.12);
     if (e.type === 'rock') add(e.p, 0.4);
     if (e.type === 'use') add(e.p, e.card === 'break' ? (e.target === v.me ? 1 : 0.5) : e.target === e.p ? 0 : -0.4);
