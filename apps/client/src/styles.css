@@ -234,3 +234,7 @@ button,a{touch-action:manipulation}
 @media (orientation:landscape) and (max-height:480px) and (pointer:coarse){
  .upright{position:fixed;inset:0;z-index:20;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center}
 }
+/* the small results board: squares and claim tokens shrink with it */
+.mini .cell{border-radius:calc(var(--cw)*.09)}
+.mini .claims{flex-wrap:nowrap;gap:calc(var(--cw)*.05);bottom:calc(var(--cw)*.06)}
+.mini .cl{flex:none;width:calc(var(--cw)*.2);height:calc(var(--cw)*.2)}
