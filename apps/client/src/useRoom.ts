@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Action } from '@mole/engine';
-import { BEAT, CLOSE, PING, POINT_MS, PONG, type ClientMsg, type ServerMsg } from '@mole/protocol';
+import { BEAT, CLOSE, PING, POINT_MS, PONG, REACT_MS, type ClientMsg, type Reaction, type ServerMsg } from '@mole/protocol';
 
 export type RoomState = Extract<ServerMsg, { type: 'state' }>;
 /** `lost`: dropped and retrying. `missing`: no such game. `elsewhere`: this seat was opened in another tab. */
@@ -8,6 +8,9 @@ export type Link = 'connecting' | 'open' | 'lost' | 'missing' | 'elsewhere';
 
 /** Someone pointing at someone, for as long as it lasts. */
 export type Point = { from: number; at: number; start: number };
+
+/** Somebody's laugh, gasp and so on, for as long as it shows. */
+export type Said = { from: number; kind: Reaction; start: number };
 
 const tokenKey = (code: string) => `mole-seat-${code}`;
 
@@ -18,6 +21,7 @@ export function useRoom(code: string) {
   const [error, setError] = useState<{ text: string } | null>(null);
   const [locked, setLocked] = useState(false);
   const [points, setPoints] = useState<Point[]>([]);
+  const [said, setSaid] = useState<Said[]>([]);
   const socket = useRef<WebSocket | null>(null);
   const live = useRef({ lockedUntil: 0, inFlight: false, queued: null as Action | null });
 
@@ -61,6 +65,12 @@ export function useRoom(code: string) {
           const point = { from: msg.from, at: msg.at, start: performance.now() };
           setPoints((all) => [...all.filter((p) => p.from !== point.from), point]);
           window.setTimeout(() => setPoints((all) => all.filter((p) => p !== point)), POINT_MS);
+          return;
+        }
+        if (msg.type === 'react') {
+          const one = { from: msg.from, kind: msg.kind, start: performance.now() };
+          setSaid((all) => [...all.filter((s) => s.from !== one.from), one]);
+          window.setTimeout(() => setSaid((all) => all.filter((s) => s !== one)), REACT_MS);
           return;
         }
         l.inFlight = false;
@@ -122,6 +132,6 @@ export function useRoom(code: string) {
     };
   }, [code, act]);
 
-  return { state, link, error, clearError: () => setError(null), locked, points, send, act };
+  return { state, link, error, clearError: () => setError(null), locked, points, said, send, act };
 }
 export type RoomApi = ReturnType<typeof useRoom>;

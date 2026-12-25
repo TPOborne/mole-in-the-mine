@@ -3,7 +3,7 @@ import type { Board, Card, GameState, Role, RoundResult } from './types';
 /** Everything one player is allowed to know. */
 export type PlayerView = Pick<
   GameState,
-  'n' | 'mode' | 'balance' | 'round' | 'phase' | 'first' | 'cur' | 'ready' | 'broken' | 'claims' | 'discards' | 'acted' | 'log'
+  'n' | 'mode' | 'balance' | 'round' | 'phase' | 'first' | 'cur' | 'ready' | 'broken' | 'claims' | 'discards' | 'acted' | 'log' | 'scores'
 > & {
   me: number;
   role: Role;
@@ -13,7 +13,7 @@ export type PlayerView = Pick<
   board: Board;
   /** Goals this player has checked with a Map. */
   known: GameState['known'][number];
-  /** Only once the round is over: everyone's role, the gains and the gold totals. */
+  /** Only once the round is over: everyone's role and what they gained. */
   reveal: { result: RoundResult; roles: Role[]; scores: number[]; hist: number[][] } | null;
 };
 
@@ -30,7 +30,7 @@ export function viewFor(s: GameState, me: number): PlayerView {
   return structuredClone({
     me,
     n: s.n, mode: s.mode, balance: s.balance, round: s.round, phase: s.phase, first: s.first, cur: s.cur, ready: s.ready,
-    broken: s.broken, claims: s.claims, discards: s.discards, acted: s.acted, log: s.log,
+    broken: s.broken, claims: s.claims, discards: s.discards, acted: s.acted, log: s.log, scores: s.scores,
     role: s.roles[me]!,
     hand: s.hands[me]!,
     handCounts: s.hands.map((h) => h.length),

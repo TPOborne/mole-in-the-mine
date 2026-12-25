@@ -11,7 +11,7 @@ export type Step = { event: GameEvent; start: number; ms: number; /** A goal tur
 /** When a slowly turning goal is edge-on, and changes to its face. */
 export const TURNED = 0.8;
 /** The unmasking, as shares of its time: the camera moves in on the Mole, the helmet pops off, and then everyone celebrates or sulks. */
-export const FINALE = { zoom: 0.2, pop: 0.32, cheer: 0.64 } as const;
+export const FINALE = { zoom: 0.17, pop: 0.27, cheer: 0.55 } as const;
 
 /** When a card leaves where it was, and when it arrives, as a share of the step. */
 export const GRAB: Partial<Record<GameEvent['type'], number>> = { dig: 0.2, use: 0.2, map: 0.18, rock: 0.18, discard: 0.2, draw: 0.38 };

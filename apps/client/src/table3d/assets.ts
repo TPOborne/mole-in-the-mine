@@ -37,7 +37,7 @@ export const padShape = sheet(2.1, 0.95, 0.2);
 export const tokenShape = new CylinderGeometry(0.15, 0.15, 0.06, 24);
 export const tokenRing = new CylinderGeometry(0.2, 0.2, 0.04, 24);
 
-function canvas(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void): CanvasTexture {
+export function canvas(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void): CanvasTexture {
   const el = document.createElement('canvas');
   [el.width, el.height] = [w, h];
   const ctx = el.getContext('2d')!;

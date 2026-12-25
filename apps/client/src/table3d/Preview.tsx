@@ -17,7 +17,7 @@ export default function Preview({ colour, look }: { colour: string; look: Look }
       <ambientLight intensity={1} color="#ffe9cf" />
       <directionalLight position={[-3, 7, 5]} intensity={1.8} color="#fff0dc" castShadow />
       <Avatar seat={SEAT} name="" colour={colour} look={look} cards={0} active={false} away={false} back={cardMaterials(cardBackSVG())} motion={null} aim={null}
-        order={0} n={2} waiting={null} focus={focus} gaze={null} mood={null} unmask={null} calm={matchMedia('(prefers-reduced-motion: reduce)').matches} />
+        order={0} n={2} waiting={null} focus={focus} gaze={null} mood={null} unmask={null} sweating={false} calm={matchMedia('(prefers-reduced-motion: reduce)').matches} />
     </Canvas>
   );
 }

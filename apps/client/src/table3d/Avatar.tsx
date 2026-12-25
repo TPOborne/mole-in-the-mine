@@ -2,10 +2,14 @@ import { memo, useEffect, useMemo, useRef, type RefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { BoxGeometry, CapsuleGeometry, CylinderGeometry, MeshLambertMaterial, SphereGeometry, Vector3, type Group, type Material, type Mesh } from 'three';
 import type { Look } from '@mole/protocol';
+import type { Said } from '../useRoom';
+import { Bubble } from './Bubble';
 import { mix } from '../cardArt';
 import { cardShape, LABEL, labelTexture } from './assets';
-import { lookAt, RESTLESS_MS, staresAt, type Waiting } from './gaze';
+import { attend, lookAt, newMind, RESTLESS_MS, staresAt, type Waiting } from './gaze';
 import type { Seat } from './layout';
+import { deepGold, gold } from './Gold';
+import { Sweat } from './Mood';
 import { bareHeaded, Beard, Glasses, Hair, Hat, noses, skins } from './Looks';
 import { LEFT, newAct, RIGHT, sampleMood, type Mood } from './moods';
 import { newPose, sample, samplePoint, type Aim, type Motion } from './moves';
@@ -99,8 +103,13 @@ type Props = { seat: Seat; name: string; colour: string; look: Look; cards: numb
   /** The card on the move, which everyone follows with their eyes, or else something worth a look for a while. */
   focus: RefObject<Vector3 | null>; gaze: Gaze | null;
   mood: Mood | null;
+  said?: Said | null;
   /** Set once the round is over, if this is a Mole: when to turn round, and when the helmet pops off. */
   unmask: { start: number; pop: number } | null;
+  /** The cards are running out with the gold in reach. */
+  sweating: boolean;
+  /** Wear a gold helmet, for the winner. */
+  golden?: boolean;
   /** Leave out the idle fidgeting. Staring stays: it shows who is holding things up. */
   calm: boolean;
 };
@@ -108,7 +117,7 @@ export type Gaze = { at: Vector3; until: number };
 const SHOULDER = new Vector3(0.72, 1.12, 0.1), SHOULDER_L = new Vector3(-0.72, 1.12, 0.1), RESTING = RIGHT;
 const ramp = (k: number) => { const c = Math.min(1, Math.max(0, k)); return c * c * (3 - 2 * c); };
 
-export const Avatar = memo(function Avatar({ seat, name, colour, look: style, cards, active, away, back, motion, aim, order, n, waiting, focus, gaze, mood, unmask, calm }: Props) {
+export const Avatar = memo(function Avatar({ seat, name, colour, look: style, cards, active, away, back, motion, aim, order, n, waiting, focus, gaze, mood, said = null, unmask, sweating, golden = false, calm }: Props) {
   const label = useMemo(() => labelTexture(name, colour, active), [name, colour, active]);
   useEffect(() => () => label.dispose(), [label]);
   const skin = skins[style.skin]!;
@@ -130,7 +139,8 @@ export const Avatar = memo(function Avatar({ seat, name, colour, look: style, ca
 
   // Heads turn, blink and fidget in short bursts, so that nothing is drawn in between.
   const headRef = useRef<Group>(null), eyes = useRef<(Mesh | null)[]>([]), invalidate = useThree((s) => s.invalidate);
-  const idle = useRef({ yaw: 0, pitch: 0, tilt: 0, sway: 0, blink: -1e9 });
+  const idle = useRef({ yaw: 0, pitch: 0, tilt: 0, sway: 0, blink: -1e9, bored: false });
+  const mind = useMemo(newMind, []), seen = useRef({ yaw: 0, pitch: -0.42 });
   useEffect(() => {
     if (away || calm) return;
     let timer = 0;
@@ -138,15 +148,15 @@ export const Avatar = memo(function Avatar({ seat, name, colour, look: style, ca
       // Fewer fidgets each at a bigger table, to spare the battery.
       timer = window.setTimeout(() => {
         const some = (most: number) => (Math.random() * 2 - 1) * most;
-        idle.current = { yaw: some(0.5), pitch: some(0.12), tilt: some(0.14), sway: some(0.07), blink: performance.now() };
+        idle.current = { yaw: some(0.5), pitch: some(0.12), tilt: some(0.14), sway: some(0.07), blink: performance.now(), bored: Math.random() < 0.3 };
         invalidate();
         next();
       }, (1400 + Math.random() * 2200) * Math.min(5, n - 1));
     };
     next();
-    return () => { window.clearTimeout(timer); idle.current = { yaw: 0, pitch: 0, tilt: 0, sway: 0, blink: -1e9 }; };
+    return () => { window.clearTimeout(timer); idle.current = { yaw: 0, pitch: 0, tilt: 0, sway: 0, blink: -1e9, bored: false }; };
   }, [away, calm, n, invalidate]);
-  const stareFrom = waiting && waiting.player !== order ? staresAt(waiting, order) : Infinity;
+  const stareFrom = useMemo(() => (waiting && waiting.player !== order ? staresAt(waiting) : Infinity), [waiting, order]);
   useEffect(() => {
     if (stareFrom === Infinity) return;
     const timer = window.setTimeout(() => invalidate(), Math.max(0, stareFrom - performance.now()) + 20);
@@ -155,18 +165,26 @@ export const Avatar = memo(function Avatar({ seat, name, colour, look: style, ca
   useFrame((_, dt) => {
     const h = headRef.current, b = body.current;
     if (!h || !b) return;
-    const now = performance.now(), i = idle.current, watched = focus.current ?? (gaze && now < gaze.until ? gaze.at : null);
+    const now = performance.now(), i = idle.current, event = gaze && now < gaze.until ? gaze.at : null;
+    const slow = waiting && now >= stareFrom;
+    // Even a stare wanders off now and then.
+    const late = attend(mind, focus.current ? 'card' : event ? 'event' : slow && !i.bored ? 'stare' : 'rest', now);
     let yaw = look + i.yaw, pitch = -0.42 + i.pitch, tilt = i.tilt;
     if (unmask && now >= unmask.start) [yaw, pitch, tilt] = [0, -0.7, 0];
     else if (away) [yaw, pitch, tilt] = [0, 0.5, 0];
-    else if (watched) ({ yaw, pitch } = lookAt(seat, watched)), tilt = 0;
-    else if (waiting && now >= stareFrom) {
-      ({ yaw, pitch } = lookAt(seat, waiting.at));
-      if (waiting.you) pitch = -0.55;
+    else if (mind.pull !== 'rest' && mind.cares) {
+      const at = mind.pull === 'card' ? focus.current : mind.pull === 'event' ? event : waiting?.at;
+      if (at) {
+        const to = lookAt(seat, at);
+        if (mind.pull === 'stare' && waiting?.you) to.pitch = -0.55;
+        seen.current = { yaw: look + (to.yaw - look) * mind.reach + mind.off.yaw, pitch: to.pitch + mind.off.pitch };
+      }
+      // Once it has gone, they go on looking where it was until they notice.
+      ({ yaw, pitch } = seen.current);
       // After a good while the staring comes with tilted heads.
-      tilt = now - waiting.since > RESTLESS_MS ? i.tilt * 2 : 0;
+      tilt = mind.pull === 'stare' && waiting && now - waiting.since > RESTLESS_MS ? i.tilt * 2 : i.tilt * 0.4;
     } else if (active) [yaw, pitch] = [look * 0.5 + i.yaw * 0.6, -0.15 + i.pitch]; // thinking it over
-    const t = 1 - Math.exp(-7 * Math.min(dt, 0.05));
+    const t = 1 - Math.exp(-(unmask ? 7 : mind.speed) * Math.min(dt, 0.05));
     let still = true;
     const glide = (from: number, to: number) => {
       if (Math.abs(to - from) < 0.01) return to;
@@ -177,7 +195,7 @@ export const Avatar = memo(function Avatar({ seat, name, colour, look: style, ca
     b.rotation.z = glide(b.rotation.z, motion || aim ? 0 : i.sway);
     const shut = act.shut || now - i.blink < 130;
     for (const eye of eyes.current) if (eye) eye.scale.y = shut ? 0.015 : 0.1;
-    if (!still || shut) invalidate();
+    if (!still || shut || late) invalidate();
   });
   useFrame(({ invalidate }) => {
     const b = body.current;
@@ -223,7 +241,7 @@ export const Avatar = memo(function Avatar({ seat, name, colour, look: style, ca
     b.rotation.x = pose.lean * 0.3;
     b.position.set(Math.sin(seat.facing) * pose.lean * 0.5, act.bounce, Math.cos(seat.facing) * pose.lean * 0.5);
     b.updateWorldMatrix(true, false);
-    poseArm(arm, SHOULDER, busy ? b.worldToLocal(pose.hand) : act.right, 1, pointing ? b.worldToLocal(pointing.at.clone()) : undefined);
+    poseArm(arm, SHOULDER, busy ? b.worldToLocal(pose.hand) : act.right, 1, pointing ? b.worldToLocal(pointing.at.clone()) : act.thumb && !busy ? act.right.clone().add(UP) : undefined);
     poseArm(left, SHOULDER_L, act.left, -1);
     // Cards are laid down when both hands are needed.
     const down = Math.max(act.fan, unmask ? ramp((now - unmask.start) / 500) : 0);
@@ -246,6 +264,7 @@ export const Avatar = memo(function Avatar({ seat, name, colour, look: style, ca
             <group ref={hair}><Hair look={style} /></group>
             <group ref={beard}><Beard look={style} /></group>
             <Glasses look={style} />
+            {sweating && <Sweat still={calm} />}
             {unmask && (
               <group ref={mole} visible={false}>
                 {[-1, 1].map((side) => <group key={side}>
@@ -258,7 +277,7 @@ export const Avatar = memo(function Avatar({ seat, name, colour, look: style, ca
               </group>
             )}
             <group ref={helmet} position={[0, 0.2, -0.1]} rotation={[-0.3, 0, 0]}>
-              <Hat look={style} main={coat} trim={sleeve} on={!away} />
+              <Hat look={golden ? { ...style, hat: 0 } : style} main={golden ? gold : coat} trim={golden ? deepGold : sleeve} on={!away} />
             </group>
           </group>
         </group>
@@ -266,6 +285,7 @@ export const Avatar = memo(function Avatar({ seat, name, colour, look: style, ca
         <MovingArm parts={arm} sleeve={sleeve} skin={skin} />
         <Fan count={cards} back={back} group={fan} />
       </group>
+      {said && <Bubble key={said.start} said={said} side={seat.x > 0.5 ? -1 : 1} />}
       <sprite position={[0, 3.32, 0]} scale={[LABEL.w, LABEL.h, 1]} renderOrder={5} visible={!!name}>
         <spriteMaterial map={label} depthTest={false} transparent opacity={away ? 0.6 : 1} toneMapped={false} />
       </sprite>

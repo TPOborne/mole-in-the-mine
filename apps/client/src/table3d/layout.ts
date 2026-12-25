@@ -54,6 +54,34 @@ export function pileSpots(n: number): { deck: Spot; discard: Spot } {
   return { deck: { x: STRIP.x, z }, discard: { x: -STRIP.x, z } };
 }
 
+/** Slides a heap off the board, whichever way is shorter. */
+function offBoard({ x, z }: Spot): Spot {
+  const dx = 4.1 - Math.abs(x), dz = 5.1 - Math.abs(z);
+  if (dx <= 0 || dz <= 0) return { x, z };
+  return dx < dz ? { x: Math.sign(x) * 4.1, z } : { x, z: Math.sign(z) * 5.1 };
+}
+/** How far inside the table's rounded edge a spot is. */
+export function insideTable({ x, z }: Spot): number {
+  const { w, d, corner } = TABLE, dx = Math.abs(x) - (w / 2 - corner), dz = Math.abs(z) - (d / 2 - corner);
+  return corner - (dx > 0 && dz > 0 ? Math.hypot(dx, dz) : Math.max(dx, dz));
+}
+/** Where each player's gold is heaped: beside their tools, on whichever side has more room. */
+export function goldSpots(me: number, n: number): Spot[] {
+  const seats = Array.from({ length: n }, (_, p) => seatAt(p, me, n)), piles = pileSpots(n), taken = [piles.deck, piles.discard], out: Spot[] = [];
+  for (const [p, { tools, facing }] of seats.entries()) {
+    const room = (s: Spot) => Math.min(...taken.map((t) => Math.hypot(t.x - s.x, t.z - s.z)), ...seats.map((o, q) => (q === p ? 9 : Math.hypot(o.tools.x - s.x, o.tools.z - s.z) - 0.4)),
+      // The patch hidden behind anyone sitting on the near side.
+      ...seats.map((o, q) => (q !== me && o.z > 3 ? Math.hypot(o.x - s.x, o.z - 2.2 - s.z) : 9)));
+    const options = [1.5, -1.5, 1.25, -1.25, 1.8, -1.8].map((off) => offBoard({ x: tools.x + Math.cos(facing) * off, z: tools.z - Math.sin(facing) * off }));
+    // On the table comes first, then clear of everything else, up to a comfortable distance.
+    const score = (s: Spot) => Math.min(0, insideTable(s) - 0.7) * 4 + Math.min(1.3, room(s));
+    const spot = options.reduce((x, y) => (score(y) > score(x) + 0.05 ? y : x));
+    taken.push(spot);
+    out.push(spot);
+  }
+  return out;
+}
+
 /** `side` is how far the camera has moved to the right. */
 export type Pose = { pitch: number; distance: number; rise: number; side: number };
 export type Region = { width: number; height: number; top: number; bottom: number; left: number; right: number };

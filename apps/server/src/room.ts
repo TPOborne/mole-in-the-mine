@@ -2,8 +2,11 @@ import {
   act, beginPlay, botAct, MAX_PLAYERS, MIN_PLAYERS, newGame, nextRound, RuleError, skipTurn, TEMPERS, viewFor,
   type GameEvent, type GameState, type Mode, type Rng, type Step,
 } from '@mole/engine';
-import { CAST, character, COLOURS, durationOf, PLAIN, type ClientMsg, type Look, type Profile, type ServerMsg } from '@mole/protocol';
+import { awardsFor, count, newTally, type Tally } from './awards';
+import { CAST, character, COLOURS, durationOf, PLAIN, type ClientMsg, type Look, type Profile, type Reaction, type ServerMsg } from '@mole/protocol';
 
+/** Nobody is timed for longer than this, in case they have put the phone down. */
+const LONGEST_THINK = 90_000;
 /** How long a player can be gone before the host may skip them. */
 export const AWAY_LIMIT = 60_000;
 
@@ -30,6 +33,8 @@ export type Room = {
   lockUntil: number;
   /** When the bot whose turn it is will act. */
   botAt: number | null;
+  /** For the awards. Missing from rooms saved before there were any. */
+  tally?: Tally[];
   touched: number;
 };
 
@@ -44,6 +49,25 @@ export type Outcome = { events: GameEvent[]; token?: string };
 export function pointFrom(room: Room, token: string | null, at: number): number {
   const seat = seatOf(room, token);
   return room.game?.phase === 'turn' && seat >= 0 && at !== seat && room.seats[at] ? seat : -1;
+}
+
+/** The seat of someone who may react just now, or -1. Any time but while roles are being looked at. */
+export function reactFrom(room: Room, token: string | null): number {
+  return room.game && room.game.phase !== 'reveal' ? seatOf(room, token) : -1;
+}
+
+/** What a bot makes of a move, if anything. It goes only by what the whole table saw, so it gives nothing away. */
+export function botReact(seat: number, events: GameEvent[], talk: number, rng: Rng): Reaction | null {
+  for (const e of events) {
+    if (e.type === 'roundEnd') return rng() < 0.3 * talk ? 'gasp' : null;
+    if (!('p' in e) || e.p === seat) continue;
+    const often = (chance: number) => rng() < chance * talk;
+    if (e.type === 'use' && e.card === 'fix' && e.target === seat && often(0.6)) return 'thumbs';
+    if (e.type === 'use' && e.card === 'break' && e.target !== seat && often(0.1)) return 'laugh';
+    if (e.type === 'rock' && often(0.15)) return 'gasp';
+    if (e.type === 'claim' && often(0.15)) return 'hmm';
+  }
+  return null;
 }
 
 function check(ok: unknown, why: string): asserts ok {
@@ -92,6 +116,7 @@ function advance(room: Room, { state, events }: Step, { now, rng, pace = 1 }: En
     state = step.state;
     events = [...events, ...step.events];
   });
+  if (room.tally) count(room.tally, events, state);
   room.game = state;
   room.lockUntil = now + durationOf(events) * pace;
   // A pause before each move, so that people can follow what the bots are doing.
@@ -113,7 +138,7 @@ export function playBot(room: Room, env: Env): Outcome {
 }
 
 /** Carry out one message (changes `room`). Throws `RuleError`, leaving the room as it was, if it is not allowed. */
-export function handle(room: Room, token: string | null, msg: Exclude<ClientMsg, { type: 'hello' | 'point' }>, env: Env): Outcome {
+export function handle(room: Room, token: string | null, msg: Exclude<ClientMsg, { type: 'hello' | 'point' | 'react' }>, env: Env): Outcome {
   const { now, rng } = env;
   const seat = seatOf(room, token);
   const free = ({ name, colour }: Pick<Profile, 'name' | 'colour'>, except = -1) => {
@@ -154,7 +179,15 @@ export function handle(room: Room, token: string | null, msg: Exclude<ClientMsg,
     case 'action':
       check(game, 'The game has not started.');
       check(msg.action.type === 'ready' || now >= room.lockUntil, 'Wait for the last card to land.');
-      return apply(act(game, seat, msg.action, rng));
+      {
+        const step = act(game, seat, msg.action, rng), mine = room.tally?.[seat];
+        if (mine && game.phase === 'turn') {
+          mine.thinkMs += Math.min(LONGEST_THINK, now - room.lockUntil);
+          // Saying what a Map showed is part of the same turn.
+          if (!game.acted) mine.turns++;
+        }
+        return apply(step);
+      }
   }
 
   check(seat === hostSeat(room, now), 'Only the host can do that.');
@@ -182,6 +215,7 @@ export function handle(room: Room, token: string | null, msg: Exclude<ClientMsg,
       check(!game || game.phase === 'gameEnd', 'The game has already started.');
       check(room.seats.length >= MIN_PLAYERS, `You need at least ${MIN_PLAYERS} players.`);
       check(room.seats.every((s) => s.awaySince === null), 'Everyone needs to be connected to start.');
+      room.tally = room.seats.map(newTally);
       return apply(newGame(room.seats.length, room.mode, rng));
     case 'next':
       check(game, 'The game has not started.');
@@ -214,6 +248,7 @@ export function stateFor(room: Room, token: string | null, now: number, events: 
       lockMs: Math.max(0, room.lockUntil - now),
       skipMs: at === null ? null : Math.max(0, at - now),
       playing: room.game !== null,
+      awards: room.game?.phase === 'gameEnd' && room.tally ? awardsFor(room.tally, room.seats.map((s) => !!s.bot)) : null,
     },
     game: room.game && seat >= 0 ? viewFor(room.game, seat) : null,
     events: seat >= 0 ? events : [],

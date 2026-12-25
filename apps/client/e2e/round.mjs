@@ -100,6 +100,14 @@ try {
   for (let turn = 0; phase() === 'turn'; turn++) {
     const player = phones[tom.state.game.cur], hand = player.state.game.hand;
     const before = tom.state.game.log.length;
+    if (turn === 2) {
+      // A laugh reaches everyone, whoever's turn it is.
+      await button(bea, 'React').tap();
+      await bea.page.locator('[data-react=laugh]').tap();
+      await Promise.all(phones.map((p) => p.page.locator('.pt[data-p="1"] .said').waitFor()));
+      await wait(500);
+      await shot(tom, '5-laugh');
+    }
     if (turn === 4) {
       // A refresh and a dropped connection both lead back to the same seat and hand.
       await bea.page.close();

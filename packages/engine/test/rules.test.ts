@@ -12,7 +12,7 @@ describe('setup', () => {
     for (const mode of ['classic', 'calm', 'wild'] as const) expect(balanceFor(3, mode)).toEqual(fullDeck(mode));
     for (let n = 3; n <= 10; n++) {
       const s = newGame(n, 'classic', seeded(n)).state;
-      expect(s.roles.filter((r) => r === 'mole')).toHaveLength(n < 6 ? 1 : 2);
+      expect(s.roles.filter((r) => r === 'mole')).toHaveLength(n < 6 ? 1 : n < 10 ? 2 : 3);
       expect(s.deck.length + s.hands.flat().length).toBe(balanceFor(n, 'classic').cards);
       expect(s.hands.every((h) => h.length === (n <= 5 ? 6 : n <= 7 ? 5 : 4))).toBe(true);
     }
@@ -231,7 +231,7 @@ describe('hidden information', () => {
     // Nothing private anywhere in the data: other hands, the deck, roles, goals or totals.
     const sent = JSON.stringify(other);
     for (const c of [...s.hands[0]!, ...s.hands[2]!, ...s.deck]) expect(sent).not.toContain(`"${c.id}"`);
-    for (const secret of ['"mole"', 'gold', 'coal', 'curve', 'scores', 'roles":']) expect(sent).not.toContain(secret);
+    for (const secret of ['"mole"', 'gold', 'coal', 'curve', 'gains', 'hist', 'roles":']) expect(sent).not.toContain(secret);
   });
 
   it('announces a discard without saying which card it was', () => {

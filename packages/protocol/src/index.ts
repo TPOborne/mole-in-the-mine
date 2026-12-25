@@ -57,6 +57,12 @@ export const CAST: readonly Character[] = [
 ];
 export const character = (name: string) => CAST.find((c) => c.name === name);
 
+/** What people can say without words. */
+export const REACTIONS = ['laugh', 'gasp', 'hmm', 'thumbs'] as const;
+export type Reaction = (typeof REACTIONS)[number];
+/** How long a reaction shows for, and the shortest time between two from the same person. */
+export const REACT_MS = 2200, REACT_GAP = 1200;
+
 export type ClientMsg =
   /** Always first. The token puts a returning player back in their seat. */
   | { type: 'hello'; token?: string }
@@ -66,6 +72,8 @@ export type ClientMsg =
   | { type: 'action'; action: Action }
   /** Point at another player. Just for show: it changes nothing in the game. */
   | { type: 'point'; at: number }
+  /** Laugh, gasp and so on. Also just for show. */
+  | { type: 'react'; kind: Reaction }
   // Host only:
   | { type: 'mode'; mode: Mode }
   | { type: 'bot' }
@@ -76,6 +84,8 @@ export type ClientMsg =
   | { type: 'lobby' };
 
 export type SeatView = Profile & { away: boolean; bot: boolean };
+/** Silly prizes for the end of a game, with the number that won each one. */
+export type Award = { kind: 'digger' | 'vandal' | 'friend' | 'fibber' | 'suspect' | 'nosy' | 'slow'; seat: number; n: number };
 export type RoomView = {
   code: string;
   mode: Mode;
@@ -89,12 +99,15 @@ export type RoomView = {
   /** Set while the game waits for someone who has dropped out: milliseconds until the host may skip them. */
   skipMs: number | null;
   playing: boolean;
+  /** Only once the whole game is over, as some of them would give the Moles away. */
+  awards: Award[] | null;
 };
 
 export type ServerMsg =
   | { type: 'token'; token: string }
   | { type: 'state'; room: RoomView; game: PlayerView | null; events: GameEvent[] }
   | { type: 'point'; from: number; at: number }
+  | { type: 'react'; from: number; kind: Reaction }
   | { type: 'error'; message: string };
 
 /** Heartbeat: the server sends it and the page echoes it back. */
@@ -107,8 +120,8 @@ export const CLOSE = { noRoom: 4004, elsewhere: 4001, silent: 4000 } as const;
 /** How long each event takes to play out on the table, in milliseconds. */
 const DURATION: Partial<Record<GameEvent['type'], number>> = {
   dig: 1200, use: 1200, map: 1500, rock: 1200, discard: 1200, draw: 500, reveal: 400,
-  // Unmasking the Mole.
-  roundEnd: 4600,
+  // Unmasking the Mole, and handing out the gold.
+  roundEnd: 5400,
 };
 /** A goal that a tunnel has just reached turns over slowly. */
 const SUSPENSE_MS = 2400;
@@ -176,6 +189,7 @@ export function parseClientMsg(text: unknown): ClientMsg | null {
       return a && { type, action: a };
     }
     case 'mode': return x.mode === 'classic' || x.mode === 'calm' || x.mode === 'wild' ? { type, mode: x.mode } : null;
+    case 'react': return REACTIONS.some((k) => k === x.kind) ? { type, kind: x.kind as Reaction } : null;
     case 'point': return isInt(x.at) ? { type, at: x.at } : null;
     case 'remove': return isInt(x.seat) ? { type, seat: x.seat } : null;
     case 'leave': case 'bot': case 'start': case 'next': case 'skip': case 'lobby': return { type };

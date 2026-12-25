@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { botPoint, RuleError, viewFor, type GameEvent, type Rng } from '@mole/engine';
-import { BEAT, CLOSE, CODE_CHARS, CODE_LENGTH, isCode, parseClientMsg, PING, POINT_MS, PONG, type ServerMsg } from '@mole/protocol';
-import { AWAY_LIMIT, handle, newRoom, playBot, pointFrom, stateFor, syncPresence, temperOf, type Room } from './room';
+import { BEAT, CLOSE, CODE_CHARS, CODE_LENGTH, isCode, parseClientMsg, PING, POINT_MS, PONG, REACT_GAP, type Reaction, type ServerMsg } from '@mole/protocol';
+import { AWAY_LIMIT, botReact, handle, newRoom, playBot, pointFrom, reactFrom, stateFor, syncPresence, temperOf, type Room } from './room';
 
 type Bindings = { ROOMS: DurableObjectNamespace<RoomObject>; PACE?: string; ASSETS: Fetcher };
 /** `waiting` means the last heartbeat has not been answered yet. */
@@ -21,6 +21,7 @@ export class RoomObject extends DurableObject<Bindings> {
   private nextBeat = 0;
   /** When each seat last pointed, so that nobody can flood the table. */
   private pointed = new Map<number, number>();
+  private reacted = new Map<number, number>();
 
   constructor(ctx: DurableObjectState, env: Bindings) {
     super(ctx, env);
@@ -68,6 +69,10 @@ export class RoomObject extends DurableObject<Bindings> {
       this.point(pointFrom(room, token, msg.at), msg.at);
       return;
     }
+    if (msg.type === 'react') {
+      this.show(reactFrom(room, token), msg.kind);
+      return;
+    }
     let events: GameEvent[] = [];
     try {
       if (msg.type === 'hello') {
@@ -104,17 +109,36 @@ export class RoomObject extends DurableObject<Bindings> {
     const now = Date.now();
     if (from < 0 || now - (this.pointed.get(from) ?? 0) < POINT_MS) return;
     this.pointed.set(from, now);
+    // Saved along with the next move.
+    const target = this.room?.tally?.[at];
+    if (target) target.pointedAt++;
     for (const ws of this.sockets()) if (this.get(ws).token) this.send(ws, { type: 'point', from, at });
+  }
+
+  private show(from: number, kind: Reaction) {
+    const now = Date.now();
+    if (from < 0 || now - (this.reacted.get(from) ?? 0) < REACT_GAP) return;
+    this.reacted.set(from, now);
+    for (const ws of this.sockets()) if (this.get(ws).token) this.send(ws, { type: 'react', from, kind });
   }
 
   /** Let one bot point an accusing finger, once the move it is reacting to has played out. */
   private react(events: GameEvent[]) {
     const room = this.room, game = room?.game;
-    if (!room || !game || game.phase !== 'turn' || !events.length) return;
+    if (!room || !game || !events.length) return;
+    const wait = room.lockUntil - Date.now();
+    if (game.phase !== 'turn' && game.phase !== 'roundEnd') return;
     for (const [seat, s] of room.seats.entries()) {
-      const at = s.bot ? botPoint(viewFor(game, seat), events, rng, temperOf(s)) : null;
+      const at = s.bot && game.phase === 'turn' ? botPoint(viewFor(game, seat), events, rng, temperOf(s)) : null;
       if (at === null) continue;
-      setTimeout(() => this.point(this.room ? pointFrom(this.room, s.token, at) : -1, at), room.lockUntil - Date.now() + 150);
+      setTimeout(() => this.point(this.room ? pointFrom(this.room, s.token, at) : -1, at), wait + 150);
+      return;
+    }
+    for (const [seat, s] of room.seats.entries()) {
+      const kind = s.bot ? botReact(seat, events, temperOf(s).talk, rng) : null;
+      if (!kind) continue;
+      // At the end of a round, as the culprit is unmasked rather than once it is all over.
+      setTimeout(() => this.show(this.room ? reactFrom(this.room, s.token) : -1, kind), game.phase === 'roundEnd' ? wait * 0.8 : wait + 150);
       return;
     }
   }

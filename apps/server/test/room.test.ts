@@ -1,10 +1,12 @@
+import type { GameEvent } from '@mole/engine';
 import { describe, expect, it } from 'vitest';
 import { CAST, COLOURS, durationOf, LOOKS, PLAIN, parseClientMsg, type ClientMsg } from '@mole/protocol';
-import { AWAY_LIMIT, handle, hostSeat, newRoom, playBot, pointFrom, skipAt, stateFor, syncPresence, type Room } from '../src/room';
+import { awardsFor, newTally } from '../src/awards';
+import { AWAY_LIMIT, botReact, handle, hostSeat, newRoom, playBot, pointFrom, reactFrom, skipAt, stateFor, syncPresence, type Room } from '../src/room';
 
 let clock = 1_000_000, tokens = 0;
 const env = () => ({ now: clock, rng: Math.random, newToken: () => `secret-${tokens++}` });
-type Msg = Exclude<ClientMsg, { type: 'hello' | 'point' }>;
+type Msg = Exclude<ClientMsg, { type: 'hello' | 'point' | 'react' }>;
 const send = (room: Room, seat: number, msg: Msg) => handle(room, room.seats[seat]?.token ?? null, msg, env());
 const join = (room: Room, name: string, colour: string = COLOURS[room.seats.length]!) =>
   handle(room, null, { type: 'join', profile: { name, colour, look: PLAIN } }, env()).token!;
@@ -85,6 +87,15 @@ describe('playing', () => {
     expect(pointFrom(lobby('Tom', 'Bea'), null, 1)).toBe(-1);
   });
 
+  it('lets seated players react during the game, but not while roles are secret or from outside', () => {
+    const room = playing(), tom = room.seats[0]!.token;
+    expect([reactFrom(room, tom), reactFrom(room, null), reactFrom(room, 'nobody')]).toEqual([0, -1, -1]);
+    room.game!.phase = 'reveal';
+    expect([reactFrom(room, tom), reactFrom(lobby('Tom'), null)]).toEqual([-1, -1]);
+    expect(parseClientMsg('{"type":"react","kind":"laugh","from":2}')).toEqual({ type: 'react', kind: 'laugh' });
+    expect(parseClientMsg('{"type":"react","kind":"<b>"}')).toBeNull();
+  });
+
   it('lets the next player stand in for an absent host', () => {
     const room = playing();
     room.game!.cur = 0;
@@ -124,6 +135,13 @@ describe('bots', () => {
       return room.seats[1]!.name;
     }));
     expect(first.size).toBeGreaterThan(8);
+  });
+
+  it('thank people who mend their tools, and take no notice of their own moves', () => {
+    const fix: GameEvent = { type: 'use', p: 0, target: 1, card: 'fix', cardTools: ['pick'], tools: ['pick'] };
+    expect(botReact(1, [fix], 1, () => 0)).toBe('thumbs');
+    expect(botReact(2, [fix], 1, () => 0)).toBeNull();
+    expect(botReact(0, [{ type: 'rock', p: 0, cell: { c: 2, r: 4 } }], 1, () => 0)).toBeNull();
   });
 
   it('never become the host', () => {
@@ -174,5 +192,30 @@ describe('messages', () => {
     ]) expect(ok(bad)).toBeNull();
     expect(parseClientMsg('{')).toBeNull();
     expect(parseClientMsg(' '.repeat(2000))).toBeNull();
+  });
+});
+
+describe('awards', () => {
+  it('go to different people where possible, and never to a bot for thinking', () => {
+    const [a, b, c] = [newTally(), newTally(), newTally()];
+    Object.assign(a, { fibs: 2, broke: 5, dug: 4 });
+    Object.assign(b, { broke: 1, turns: 5, thinkMs: 60_000 });
+    Object.assign(c, { turns: 5, thinkMs: 300_000, pointedAt: 3 });
+    const won = awardsFor([a, b, c], [false, false, true]);
+    expect(won.slice(0, 3)).toEqual([{ kind: 'fibber', seat: 0, n: 2 }, { kind: 'suspect', seat: 2, n: 3 }, { kind: 'slow', seat: 1, n: 12 }]);
+    expect(won).toHaveLength(4);
+  });
+
+  it('are counted as people play, but kept back until the game is over', () => {
+    const room = playing(), cur = room.game!.cur;
+    clock += 7000;
+    send(room, cur, { type: 'action', action: { type: 'discard', card: room.game!.hands[cur]![0]!.id } });
+    expect(room.tally![cur]).toMatchObject({ turns: 1, thinkMs: 7000 });
+    room.tally![cur]!.fibs = 3;
+    const shown = () => stateFor(room, room.seats[0]!.token, clock);
+    expect(shown()).toMatchObject({ room: { awards: null } });
+    expect(JSON.stringify(shown())).not.toContain('fib');
+    room.game!.phase = 'gameEnd';
+    expect(shown()).toMatchObject({ room: { awards: [{ kind: 'fibber', seat: cur, n: 3 }] } });
   });
 });

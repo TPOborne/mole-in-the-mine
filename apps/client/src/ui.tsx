@@ -44,6 +44,9 @@ export const ROLE_TEXT = {
 } as const;
 export const Portrait = ({ role }: { role: Role }) => <Svg html={role === 'mole' ? MOLE : MINER} />;
 
+/** "Bea", "Bea and Tom" or "Bea, Tom and Ben". */
+export const joined = (names: string[]) => (names.length < 2 ? names.join() : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
+
 const list = (tools: Tool[]) => tools.map((t) => TOOL_NAME[t]).join(' and ');
 
 /** One line of the shared story, or null for events that need no words. */

@@ -8,13 +8,16 @@ import {
   boardShape, boardTexture, cardMaterials, cardShape, feltShape, ghostMaterials, markShape, outlineTexture, padShape, tableShape, tokenRing, tokenShape,
 } from './assets';
 import { FINALE, TURNED, type Step } from '../playback';
-import type { Point } from '../useRoom';
+import type { Point, Said } from '../useRoom';
 import { Avatar, type Gaze, MovingArm, noArm, poseArm } from './Avatar';
 import { skins } from './Looks';
+import { Gold } from './Gold';
+import { Dust, Lights } from './Mood';
+import type { Tension } from '../tension';
 import type { Waiting } from './gaze';
-import { reactTo, type Ending, type Mood } from './moods';
+import { moodOf, reactTo, type Ending, type Mood } from './moods';
 import { aimAt, choreograph, newPose, PAD_SCALE, pileCount, pileHeight, sample, samplePoint, tipped, toolSpot, type Aim, type Motion } from './moves';
-import { BOARD_POINTS, CARD, cellSpot, FOV, framePose, GOAL_POINTS, LEAN_IN, nearestCell, pileSpots, playerPoints, seatAt, SIT_BACK, tablePoints, type Pose, type Region, type Spot } from './layout';
+import { BOARD_POINTS, CARD, cellSpot, FOV, framePose, GOAL_POINTS, goldSpots, LEAN_IN, nearestCell, pileSpots, playerPoints, seatAt, SIT_BACK, tablePoints, type Pose, type Region, type Spot } from './layout';
 
 export type SceneProps = {
   game: PlayerView;
@@ -29,8 +32,10 @@ export type SceneProps = {
   /** The move being acted out, if any. */
   step: Step | null;
   points: Point[];
+  said: Said[];
   /** Who the Moles were, once the round is over. Only used when the time comes to unmask them. */
   ending: Ending | null;
+  tension: Tension;
   /** A tap on the board, matched to the closest of `tappable`. */
   tappable: Cell[];
   onCell: (cell: Cell) => void;
@@ -149,7 +154,7 @@ function Tip({ goal, motion, children }: { goal: number; motion: Motion | null; 
 }
 
 /** The card on the move, with its real face on one side and a card back on the other. */
-function Flying({ motion, focus }: { motion: Motion; focus: RefObject<Vector3 | null> }) {
+function Flying({ motion, focus, shown }: { motion: Motion; focus: RefObject<Vector3 | null>; shown: boolean }) {
   const group = useRef<Group>(null), pose = useMemo(newPose, []);
   useEffect(() => () => { focus.current = null; }, [focus]);
   useFrame(({ invalidate }) => {
@@ -161,7 +166,7 @@ function Flying({ motion, focus }: { motion: Motion; focus: RefObject<Vector3 | 
     invalidate();
   });
   return (
-    <group ref={group} position={motion.keys[0]!.pos}>
+    <group ref={group} position={motion.keys[0]!.pos} visible={shown}>
       <mesh geometry={cardShape} material={cardMaterials(motion.face)} position={[0, CARD.h / 2, 0]} scale={[1, 0.5, 1]} castShadow />
       <mesh geometry={cardShape} material={cardMaterials(motion.under)} scale={[1, 0.5, 1]} castShadow />
     </group>
@@ -290,9 +295,11 @@ function Contents(p: SceneProps) {
     const others = drama?.finale && zoomed ? drama.moles.filter((m) => m !== me).flatMap((m) => playerPoints(places[m]!)) : [];
     return others.length ? others : drama ? 'table' : null;
   }, [drama, zoomed, places, me]);
+  /** How slow each player is to lean in, as a share of the suspense. */
+  const slack = useMemo(() => places.map(() => Math.random() * 0.2), [places]);
   const cast = useMemo(() => places.map((seat, i): { mood: Mood | null; gaze: Gaze | null; unmask: { start: number; pop: number } | null } => {
     if (drama?.reveal) return {
-      mood: drama.reveal.suspense ? { kind: 'hunch', start: drama.reveal.start, ms: drama.reveal.ms } : null,
+      mood: drama.reveal.suspense ? { kind: 'hunch', start: drama.reveal.start + drama.reveal.ms * slack[i]!, ms: drama.reveal.ms * (1 - slack[i]!) } : null,
       gaze: { at: new Vector3(drama.spot.x, 0.3, drama.spot.z), until: Infinity }, unmask: null,
     };
     if (drama?.finale) {
@@ -300,19 +307,28 @@ function Contents(p: SceneProps) {
       const near = (m: number) => Math.hypot(places[m]!.x - seat.x, places[m]!.z - seat.z);
       const culprit = drama.moles.reduce((a, b) => (near(b) < near(a) ? b : a));
       return {
-        mood: { kind: mole === (drama.winner === 'mole') ? 'cheer' : 'slump', start: cheer, ms: ms + 2000 },
+        mood: { kind: mole === (drama.winner === 'mole') ? 'cheer' : 'slump', start: cheer + Math.random() * 350, ms: ms + 2000 },
         gaze: mole ? null : { at: new Vector3(places[culprit]!.x, culprit === me ? 6 : 1.95, places[culprit]!.z), until: cheer },
         unmask: mole ? { start: start + ms * 0.08, pop: start + ms * FINALE.pop } : null,
       };
     }
     const aim = [...aims.values()].at(-1);
     return { mood: null, gaze: aim ? { at: aim.at, until: Infinity } : null, unmask: null };
-  }), [drama, places, aims, me]);
+  }), [drama, places, aims, me, slack]);
+
+  const words = useMemo(() => new Map(p.said.map((s) => [s.from, { said: s, mood: moodOf(s) }])), [p.said]);
+  const goldGoal = GOALS.findIndex((g) => { const x = game.board[key(g)]; return x?.kind === 'goal' && x.goal === 'gold'; });
+  const spots = useMemo(() => goldSpots(me, game.n), [me, game.n]), wealth = game.scores.join(), gains = drama?.finale ? drama.gains.join() : '';
+  const heaps = useMemo(() => spots.map((at, i) => ({ at, have: game.scores[i]!, add: drama?.finale ? drama.gains[i]! : 0 })), [spots, wealth, gains]); // eslint-disable-line -- by value
+  // A card is either in somebody's fan or on the move, never both. Your own leaves your hand as you tap it.
+  const before = useMemo(() => (motion ? game.handCounts[motion.player]! : 0), [motion]); // eslint-disable-line -- as the move began
+  const count = motion ? game.handCounts[motion.player]! : 0, drawing = motion?.step.event.type === 'draw';
+  const inFlight = drawing ? count === before : motion?.player === me || count < before;
 
   return <>
-    <ambientLight intensity={1} color="#ffe9cf" />
-    <directionalLight position={[-5, 14, 3]} intensity={1.8} color="#fff0dc" castShadow shadow-mapSize={[1024, 1024]}
-      shadow-camera-left={-9} shadow-camera-right={9} shadow-camera-top={10} shadow-camera-bottom={-10} shadow-bias={-0.0006} shadow-normalBias={0.03} />
+    <Lights dark={drama?.finale ? 0 : p.tension.dark} />
+    {!calm() && <Dust shake={game.cur} dark={drama ? 0 : p.tension.dark} />}
+    <Gold heaps={heaps} from={drama?.finale ? cellSpot(GOALS[goldGoal < 0 ? 1 : goldGoal]!) : null} start={drama?.finale ? drama.finale.start + drama.finale.ms * FINALE.cheer : 0} />
     <Camera region={p.region} close={p.close} n={game.n} shot={shot} />
     <Markers cells={p.tappable} markers={p.markers} region={p.region} />
 
@@ -340,7 +356,7 @@ function Contents(p: SceneProps) {
       );
     })}
     <Targets targets={p.targets} ghost={p.ghost} danger={p.danger} colour={colours[me]!} />
-    {motion && <Flying motion={motion} focus={focus} />}
+    {motion && <Flying motion={motion} focus={focus} shown={inFlight} />}
     {motion?.crash && <Crash motion={motion} at={motion.crash} />}
     <MyArm motion={motion?.player === me ? motion : null} aim={aims.get(me) ?? null} colour={colours[me]!} skin={skins[seats[me]!.look.skin]!} />
 
@@ -357,7 +373,7 @@ function Contents(p: SceneProps) {
           {/* Broken tools face you, not their owner, so you can read them. */}
           {broken.map((t, j) => <Card key={t} svg={cardSVG({ t: 'break', tools: [t] }, '')} spot={toolSpot(seat, game.broken[i]!, t)} y={0.01 + j * 0.004} scale={PAD_SCALE} />)}
           {i !== me && <Avatar seat={seat} name={seats[i]!.name} colour={colours[i]!} look={seats[i]!.look} cards={game.handCounts[i]!} active={active} away={seats[i]!.away} back={back} motion={motion?.player === i ? motion : null} aim={aims.get(i) ?? null}
-            order={i} n={game.n} waiting={waiting} focus={focus} gaze={cast[i]!.gaze} mood={cast[i]!.mood ?? latest.current?.get(i) ?? null} unmask={cast[i]!.unmask} calm={calm()} />}
+            order={i} n={game.n} waiting={waiting} focus={focus} gaze={cast[i]!.gaze} said={words.get(i)?.said ?? null} mood={cast[i]!.mood ?? words.get(i)?.mood ?? latest.current?.get(i) ?? null} unmask={cast[i]!.unmask} sweating={p.tension.sweat && !drama?.finale} calm={calm()} />}
         </group>
       );
     })}
@@ -410,6 +426,7 @@ export default function TableScene(props: SceneProps) {
         <Quality busy={!!props.step || props.points.length > 0} onSlow={() => setSharpness((d) => Math.max(1, d - 0.5))} />
         <Contents {...props} seats={seats} />
       </Canvas>
+      <div className="gloom" style={{ opacity: props.step?.event.type === 'roundEnd' ? 0 : props.tension.dark * 0.8 }} />
     </div>
   );
 }

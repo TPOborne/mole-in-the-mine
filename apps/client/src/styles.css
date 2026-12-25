@@ -178,6 +178,14 @@ body.short .status{display:none}
 .field.code::placeholder{letter-spacing:.02em;text-transform:none}
 .or{color:var(--mute);font-size:14px}
 .code-big{font-size:56px;font-weight:800;line-height:1;letter-spacing:.12em;margin-right:-.12em}
+/* the end of the game */
+.podium{width:calc(100% + 16px);margin:0 -8px;height:clamp(200px,36dvh,340px);flex:none;mask-image:linear-gradient(#000 93%,transparent);-webkit-mask-image:linear-gradient(#000 93%,transparent)}
+.awards{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;flex:none}
+.awards div{display:grid;gap:4px;align-content:start;padding:12px;border-radius:12px;background:var(--s1);box-shadow:inset 0 3px 0 var(--pc),var(--hi);text-align:left}
+.awards div:last-child:nth-child(odd){grid-column:1/-1}
+.awards small{font-size:12px;font-weight:600;color:var(--mute)}
+.awards b{font-size:16px;line-height:1.2;color:var(--pc)}
+.awards span{font-size:12px;line-height:1.3}
 /* choosing your character */
 .mirror{position:relative;height:clamp(150px,24dvh,230px);border-radius:20px;background:radial-gradient(90% 90% at 50% 40%,#33271b,#1a1410);box-shadow:var(--hi);overflow:hidden}
 .mirror .btn{position:absolute;right:4px;bottom:4px;width:auto;padding:0 12px}
@@ -216,6 +224,7 @@ button.status{width:100%}
 /* 3D table: the scene fills the screen behind the controls, and taps between them reach it */
 #app{isolation:isolate}
 .scene{position:fixed;left:0;top:0;z-index:-1;pointer-events:auto;touch-action:none;animation:fade .4s}
+.gloom{position:absolute;inset:0;pointer-events:none;background:radial-gradient(60% 42% at 50% 54%,transparent 40%,#0a0604cc 100%);transition:opacity 1.2s}
 .stage{position:relative;flex:1;min-height:0;pointer-events:none}
 .solid #app{pointer-events:none;gap:12px}
 .solid #app>*:not(.stage){pointer-events:auto}
@@ -224,8 +233,26 @@ button.status{width:100%}
 .hand{justify-content:center}
 /* small screens: the status moves into the header, which then opens the list of moves */
 .ttl{width:100%}
-.withview{flex:none;display:grid;grid-template-columns:minmax(0,1fr) 52px;gap:8px}
-.view{width:52px;height:52px;border-radius:12px;display:grid;place-items:center;color:var(--mute);background:var(--s2);box-shadow:var(--hi)}
+.withview{position:relative;flex:none;display:grid;grid-template-columns:minmax(0,1fr) 48px 48px;gap:8px}
+.withview.flat{grid-template-columns:minmax(0,1fr) 48px}
+.withview .btn{padding:0 4px}
+.view.on{background:var(--s3);color:var(--ink)}
+/* laughs, gasps and so on */
+.reactions{flex:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding:0 8px}
+.reactions button{height:44px;border-radius:12px;font-size:24px;line-height:1;background:var(--s2);box-shadow:var(--hi);transition:transform .1s,opacity .2s}
+.reactions button:active{transform:scale(1.15)}
+.reactions button:disabled{opacity:.4}
+.reactions.pop{position:absolute;right:0;bottom:calc(100% + 8px);z-index:3;width:264px;padding:8px;border-radius:20px;background:var(--s1);box-shadow:var(--hi),0 16px 40px #000c;animation:told .2s ease-out}
+.reactions.pop button{height:52px;font-size:28px}
+.reactions.over{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));z-index:4;translate:-50% 0;width:min(100vw,480px)}
+.said{position:absolute;right:4px;top:50%;margin-top:-18px;z-index:2;width:36px;height:36px;display:grid;place-items:center;font-size:26px;line-height:1;pointer-events:none;animation:said 2.2s ease-out both}
+@keyframes said{0%{opacity:0;transform:scale(.3)}8%{opacity:1;transform:scale(1.25)}14%,88%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-8px)}}
+/* over the coloured circle, or over the tools where there is no circle, but never over the name */
+.pt .said{left:10px;right:auto;font-size:30px}
+.players.compact .pt .said{left:auto;right:2px;top:auto;bottom:0;margin:0;width:26px;height:26px;font-size:20px}
+.rr .said{left:128px;right:auto}
+.rr.rank .said{left:auto;right:64px}
+.view{width:48px;height:52px;border-radius:12px;display:grid;place-items:center;color:var(--mute);background:var(--s2);box-shadow:var(--hi)}
 .view svg{width:22px;height:22px}
 .tight #app{gap:8px;padding-top:calc(4px + env(safe-area-inset-top));padding-bottom:calc(8px + env(safe-area-inset-bottom))}
 .tight .status{display:none}
@@ -270,10 +297,17 @@ button,a{touch-action:manipulation}
 .hit{position:fixed;left:50%;top:44%;z-index:4;translate:-50% -50%;width:max-content;max-width:calc(100vw - 32px);display:flex;align-items:center;gap:12px;padding:12px 20px 12px 12px;border-radius:20px;background:#2b0f0cf2;box-shadow:inset 0 0 0 2px var(--red),0 16px 40px #000c;font-size:18px;font-weight:600;line-height:1.25;pointer-events:none;animation:hit 3s cubic-bezier(.3,1.4,.5,1) both}
 .solid #app>.hit{pointer-events:none}
 /* the end of a round, spelled out over the table */
-.finale{position:fixed;left:50%;bottom:calc(36px + env(safe-area-inset-bottom));z-index:4;translate:-50% 0;width:max-content;max-width:calc(100vw - 32px);padding:12px 24px;border-radius:20px;background:#15100cf2;box-shadow:inset 0 0 0 1px #ffffff1a,0 16px 40px #000c;font-size:24px;font-weight:800;line-height:1.2;text-align:center;text-wrap:balance;pointer-events:none;animation:told .4s cubic-bezier(.3,1.4,.5,1) both}
+.finale{position:fixed;left:50%;bottom:calc(72px + env(safe-area-inset-bottom));z-index:4;translate:-50% 0;width:max-content;max-width:calc(100vw - 32px);padding:12px 24px;border-radius:20px;background:#15100cf2;box-shadow:inset 0 0 0 1px #ffffff1a,0 16px 40px #000c;font-size:24px;font-weight:800;line-height:1.2;text-align:center;text-wrap:balance;pointer-events:none;animation:told .4s cubic-bezier(.3,1.4,.5,1) both}
 #app:has(>.finale)>:is(.hand,.withview,.actions){visibility:hidden}
 .solid #app>.finale{pointer-events:none}
 @keyframes told{from{opacity:0;transform:scale(.7)}}
+/* the cards are running out */
+.alarm{padding:12px 20px;text-align:center;text-wrap:balance;top:36%}
+.alarm b{color:#ff8a78}
+.ttl .deck.low,.ttl .deck.empty,.ttl .deck.last{background:#ef5a4433;color:#ff9c8c}
+.ttl .deck.empty,.ttl .deck.last{animation:urgent 1.4s ease-in-out infinite}
+.ttl .deck.last{background:var(--red);color:#fff}
+@keyframes urgent{50%{transform:scale(1.08)}}
 .hit .jam{--b:40px;position:static;aspect-ratio:auto;animation:none;flex:none}
 .hit .jam i{margin:0}
 @keyframes hit{0%{opacity:0;transform:scale(.7)}8%{opacity:1;transform:none}88%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-8px)}}

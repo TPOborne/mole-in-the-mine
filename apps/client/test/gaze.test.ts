@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { lookAt } from '../src/table3d/gaze';
+import { attend, lookAt, newMind } from '../src/table3d/gaze';
 import { seatAt } from '../src/table3d/layout';
 
 test('heads turn the right way, and no further than a neck can', () => {
@@ -11,4 +11,18 @@ test('heads turn the right way, and no further than a neck can', () => {
     expect((Math.sin(ahead) * x + Math.cos(ahead) * z) / Math.hypot(x, z)).toBeGreaterThan(Math.cos((25 * Math.PI) / 180));
     expect(pitch).toBeLessThan(0);
   }
+});
+
+test('a table of people notices a card in dribs and drabs, and some do not look at all', () => {
+  let seed = 3;
+  const chance = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const minds = Array.from({ length: 200 }, newMind), noticed = minds.map((m) => {
+    let t = 0;
+    while (attend(m, 'card', t, chance)) t += 10;
+    return t;
+  });
+  expect(Math.max(...noticed) - Math.min(...noticed)).toBeGreaterThan(500);
+  const looking = minds.filter((m) => m.cares).length;
+  expect(looking).toBeGreaterThan(100);
+  expect(looking).toBeLessThan(160);
 });
